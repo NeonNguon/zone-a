@@ -51,6 +51,19 @@ const POSTER_URL = "video/thumbnail.jpg";
 const ZONE_C_VOLUMES = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
 const ZONE_C_VOLUME_KEY = "zone-a:cinema-volume";
 
+// How the film's WebXR layer sits against the scene (see tryCreateXRLayer):
+// UNDER it, seen through a transparent window the screen cuts in the scene
+// (default), or ON TOP of it, shown only while you are inside the cinema
+// (the older way, with a small moving preview outside). ?underlay=0 in the
+// address picks the older way — the fallback if the window shows black.
+const ZONE_C_UNDERLAY = (function () {
+  try {
+    return new URLSearchParams(window.location.search).get("underlay") !== "0";
+  } catch (e) {
+    return true;
+  }
+})();
+
 AFRAME.registerComponent("zone-c-root", {
   schema: {
     offset: { type: "vec3", default: { x: -10, y: 3, z: 0 } },
@@ -558,9 +571,16 @@ AFRAME.registerComponent("zone-c-root", {
       // Film on the WebXR compositor layer: composite it only while the viewer
       // is inside Zone C (else it shows through walls), and keep it pinned to the
       // screen as the rig moves.
-      this.updateLayerVisibility();
-      if (this.layerComposited) this.updateXRLayerTransform();
-      else this.updatePreview(time); // outside the room: the moving preview
+      if (this.underlay) {
+        // UNDER the scene: always in the list, always pinned to the screen —
+        // the walls hide it through the scene's own depth (see tryCreateXRLayer).
+        this.addLayer();
+        this.updateXRLayerTransform();
+      } else {
+        this.updateLayerVisibility();
+        if (this.layerComposited) this.updateXRLayerTransform();
+        else this.updatePreview(time); // outside the room: the moving preview
+      }
     } else if (this.started && this.videoTexture) {
       // Screen fails to BLACK, not white. The flat material's colour multiplies
       // the video map, so white shows the video and black shows black. Whenever
@@ -797,21 +817,45 @@ AFRAME.registerComponent("zone-c-root", {
         width: w / 2,
         height: h / 2,
       });
-      this._threeLayer = existing[0]; // three's projection layer (the scene)
+      // three's projection layer (the scene) — found by type where the browser
+      // exposes it, else the first, which is where three puts it.
+      this._threeLayer =
+        (typeof XRProjectionLayer !== "undefined" &&
+          existing.find((l) => l instanceof XRProjectionLayer)) ||
+        existing[0];
       this.updateXRLayerTransform();
       this.usingLayer = true;
       this.layerComposited = false;
-      this.detachWebglVideo(); // stop the WebGL screen doing ANY video work
+      this.underlay = ZONE_C_UNDERLAY;
       // The video quad hides the screen, so bring the control strip up and keep
       // it up (tick won't auto-fade it while usingLayer) — otherwise the film
       // plays with no reachable pause/restart/seek.
       this.showControls();
-      // Composite the quad ONLY while the viewer is inside Zone C. Quad layers
-      // have no depth occlusion against the scene, so a permanently-on quad shows
-      // through the walls from every other room; gating it on location keeps the
-      // film out of sight until you're in the cinema (where it reads correctly).
-      this.updateLayerVisibility();
-      console.log("zone-c: film on a WebXR compositor quad layer");
+      if (this.underlay) {
+        // UNDERLAY ("punch-through"). A quad layer has no depth, so ON TOP of
+        // the scene it shows through every wall. UNDER the scene it can only be
+        // seen where the scene lets it through: the projection layer blends by
+        // its own alpha, and the screen's surface becomes a WINDOW — it writes
+        // fully transparent pixels but keeps its depth, so walls, door frames,
+        // the control strip, avatars and your controllers all stay in front of
+        // it, from anywhere. The film shows, live, exactly where the screen is
+        // visible — through the doorway too — with no gating and no preview.
+        this.punchScreen();
+        try {
+          this._threeBlend = this._threeLayer.blendTextureSourceAlpha;
+          this._threeLayer.blendTextureSourceAlpha = true;
+        } catch (e) {}
+        this.addLayer();
+        console.log("zone-c: film on a WebXR quad layer UNDER the scene (punch-through)");
+      } else {
+        this.detachWebglVideo(); // stop the WebGL screen doing ANY video work
+        // Composite the quad ONLY while the viewer is inside Zone C. Quad layers
+        // have no depth occlusion against the scene, so a permanently-on quad
+        // shows through the walls from every other room; gating it on location
+        // keeps the film out of sight until you're in the cinema.
+        this.updateLayerVisibility();
+        console.log("zone-c: film on a WebXR compositor quad layer");
+      }
     } catch (e) {
       console.warn("zone-c: XR video layer failed — WebGL screen fallback", e);
       this.xrLayer = null;
@@ -877,22 +921,55 @@ AFRAME.registerComponent("zone-c-root", {
     else this.removeLayer();
   },
 
+  // Add / remove ONLY the film's quad: the session's list may hold other
+  // layers too (the lottery screen's), which stay where they are. Underlay:
+  // FIRST in the list (drawn first = under the scene); otherwise last (on top).
   addLayer: function () {
     if (this.layerComposited || !this.xrLayer || !this._threeLayer) return;
     const session = this.el.sceneEl.renderer.xr.getSession();
     if (!session) return;
-    // Quad AFTER the projection layer = composited on top of the scene.
-    session.updateRenderState({ layers: [this._threeLayer, this.xrLayer] });
+    const others = session.renderState.layers.filter((l) => l !== this.xrLayer);
+    session.updateRenderState({
+      layers: this.underlay ? [this.xrLayer].concat(others) : others.concat([this.xrLayer]),
+    });
     this.layerComposited = true;
   },
 
   removeLayer: function () {
     if (!this.layerComposited) return;
     const session = this.el.sceneEl.renderer.xr.getSession();
-    if (session && this._threeLayer) {
-      session.updateRenderState({ layers: [this._threeLayer] });
+    if (session) {
+      session.updateRenderState({
+        layers: session.renderState.layers.filter((l) => l !== this.xrLayer),
+      });
     }
     this.layerComposited = false;
+  },
+
+  // The screen's surface as a WINDOW onto the layer under the scene: fully
+  // transparent pixels (no blending: written as they are), but real depth, so
+  // anything in front of it still covers it. The screen's own material is kept
+  // aside and put back by unpunchScreen.
+  punchScreen: function () {
+    const mesh = this.screenEl.getObject3D("mesh");
+    if (!mesh || this._screenMat) return;
+    if (!this._holeMat) {
+      this._holeMat = new THREE.ShaderMaterial({
+        vertexShader:
+          "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: "void main() { gl_FragColor = vec4(0.0); }",
+        blending: THREE.NoBlending,
+        depthWrite: true,
+      });
+    }
+    this._screenMat = mesh.material;
+    mesh.material = this._holeMat;
+  },
+
+  unpunchScreen: function () {
+    const mesh = this.screenEl.getObject3D("mesh");
+    if (mesh && this._screenMat) mesh.material = this._screenMat;
+    this._screenMat = null;
   },
 
   // Strip the video off the WebGL screen so it does no decode/upload work while
@@ -955,18 +1032,20 @@ AFRAME.registerComponent("zone-c-root", {
 
   destroyXRLayer: function (restore) {
     if (!this.xrLayer) return;
-    const session = this.el.sceneEl.renderer.xr.getSession();
     try {
-      if (session && this._threeLayer) {
-        session.updateRenderState({ layers: [this._threeLayer] });
+      this.removeLayer();
+      if (this._threeLayer && this.underlay && this._threeBlend !== undefined) {
+        this._threeLayer.blendTextureSourceAlpha = this._threeBlend;
       }
       if (this.xrLayer.destroy) this.xrLayer.destroy();
     } catch (e) {
       /* session may already be ending */
     }
+    this.unpunchScreen(); // the screen's own material back
     this.xrLayer = null;
     this.usingLayer = false;
     this.layerComposited = false;
+    this.underlay = false;
     this._threeLayer = null;
     // Put the film back on the WebGL screen (desktop mirror / a re-entered
     // session) — skipped on teardown (restore === false).
