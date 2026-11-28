@@ -210,9 +210,20 @@ AFRAME.registerComponent("stick-turn", {
         this.ready = true; // re-arm
       }
     };
+    // THE CLICK is read two ways, because the event path alone did not work
+    // on the Quest: the controller's own gamepad state, polled every frame
+    // (button 3 is the thumbstick press on every xr-standard controller), and
+    // the `thumbstickdown` event as a backup. A 300 ms lock makes sure one
+    // press can never switch twice, whichever arrives first.
+    this.wasPressed = false;
+    this.lastSwitch = 0;
     this.onClick = () => {
       if (!this.el.sceneEl.is("vr-mode")) return;
+      const now = performance.now();
+      if (now - this.lastSwitch < 300) return;
+      this.lastSwitch = now;
       this.mode = this.mode === "snap" ? "smooth" : "snap";
+      console.log("[stick-turn] mode -> " + this.mode);
       this.ready = true;
       try {
         localStorage.setItem(TURN_MODE_KEY, this.mode);
@@ -235,8 +246,21 @@ AFRAME.registerComponent("stick-turn", {
     rig.position.z += this._before.z - this._after.z;
   },
 
+  // The thumbstick press, straight from the controller's gamepad.
+  pollClick: function () {
+    const tc = this.el.components["tracked-controls"];
+    const src = tc && tc.controller;
+    const pad = src && src.gamepad;
+    const b = pad && pad.buttons && pad.buttons[3];
+    const pressed = !!(b && b.pressed);
+    if (pressed && !this.wasPressed) this.onClick();
+    this.wasPressed = pressed;
+  },
+
   tick: function (t, dt) {
-    if (this.mode !== "smooth" || !this.el.sceneEl.is("vr-mode")) return;
+    if (!this.el.sceneEl.is("vr-mode")) return;
+    this.pollClick();
+    if (this.mode !== "smooth") return;
     const dead = 0.2;
     const ax = Math.abs(this.x);
     if (ax < dead) return;
