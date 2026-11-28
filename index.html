@@ -1861,7 +1861,11 @@
           transition-glitch
         ></a-entity>
 
-        <!-- RIGHT controller: laser pointer + right-stick smooth movement.
+        <!-- THE STICKS follow the usual game layout: LEFT stick walks, RIGHT
+             stick turns. Each component reads its own controller's stick and
+             moves the rig, so which hand carries which is just this markup.
+
+             RIGHT controller: laser pointer + right-stick 45° snap turn.
              laser-controls fires the SAME mouseenter/mouseleave/click events
              as the desktop mouse, so image-hover and focus-on-click are
              reused as-is. raycaster objects:.clickable targets the images. -->
@@ -1869,15 +1873,15 @@
           id="rightHand"
           laser-controls="hand: right"
           raycaster="objects: .clickable; far: 100"
-          smooth-locomotion
+          snap-turn
         ></a-entity>
 
-        <!-- LEFT controller: laser pointer + left-stick 45° snap turn. -->
+        <!-- LEFT controller: laser pointer + left-stick smooth movement. -->
         <a-entity
           id="leftHand"
           laser-controls="hand: left"
           raycaster="objects: .clickable; far: 100"
-          snap-turn
+          smooth-locomotion
         ></a-entity>
       </a-entity>
       <!-- (Comfort vignette would go here later: darken the view edges while

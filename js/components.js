@@ -116,7 +116,7 @@ AFRAME.registerComponent("focus-on-click", {
 const MOVE_SPEED = 2; // metres per second — calm, walkable gallery pace
 const SNAP_DEG = 45; // degrees per snap-turn flick (comfort, not smooth)
 
-// --- Right thumbstick: smooth, head-relative movement ----------
+// --- Left thumbstick (#leftHand in index.html): smooth, head-relative movement
 AFRAME.registerComponent("smooth-locomotion", {
   init: function () {
     this.stick = { x: 0, y: 0 };
@@ -162,7 +162,7 @@ AFRAME.registerComponent("smooth-locomotion", {
   },
 });
 
-// --- Left thumbstick: 45° SNAP turn (no smooth rotation) -------
+// --- Right thumbstick (#rightHand in index.html): 45° SNAP turn (no smooth rotation)
 AFRAME.registerComponent("snap-turn", {
   init: function () {
     this.rigEl = this.el.parentEl;

@@ -43,7 +43,7 @@
 // along a wall instead of sticking: try (newX, lastZ); else (lastX, newZ);
 // else revert to last-valid.
 //
-// TICK ORDER — smooth-locomotion lives on #rightHand, a CHILD of the rig,
+// TICK ORDER — smooth-locomotion lives on #leftHand, a CHILD of the rig,
 // while this component is on the rig itself. A-Frame plays a parent's
 // components before its children's, so by default THIS would tick before the
 // movement and correct a frame late. We fix it by moving our behavior to the
