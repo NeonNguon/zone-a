@@ -114,7 +114,6 @@ AFRAME.registerComponent("focus-on-click", {
 // trigger; these read 'thumbstickmoved').
 // ================================================================
 const MOVE_SPEED = 2; // metres per second — calm, walkable gallery pace
-const SNAP_DEG = 45; // degrees per snap-turn flick (comfort, not smooth)
 
 // --- Left thumbstick (#leftHand in index.html): smooth, head-relative movement
 AFRAME.registerComponent("smooth-locomotion", {
@@ -162,27 +161,146 @@ AFRAME.registerComponent("smooth-locomotion", {
   },
 });
 
-// --- Right thumbstick (#rightHand in index.html): 45° SNAP turn (no smooth rotation)
-AFRAME.registerComponent("snap-turn", {
+// --- Right thumbstick (#rightHand in index.html): turning, two ways --------
+//   snap   (default) each push turns `snapDeg` at once — the comfortable one,
+//          for visitors new to VR;
+//   smooth while the stick is pushed the view turns continuously, up to
+//          `smoothSpeed` degrees a second at full deflection.
+// CLICK THE STICK to switch. A small pill shows the new mode in front of you
+// for a moment ("Turning: smooth" / "Turning: 45° snaps"), and the choice is
+// remembered on that headset (localStorage, guarded: no storage = snap).
+//
+// Both modes turn AROUND THE HEAD, not the rig's origin: in VR the origin is
+// the middle of your playspace, and turning about it swung you sideways by
+// however far you stood from it — a jolt per snap, a constant slide when
+// smooth. Now the rig is shifted after each rotation so the camera's floor
+// position does not move. (That also keeps a seated visitor seated: bench-sit
+// stands you up when your head moves, and turning no longer moves it.)
+const TURN_MODE_KEY = "zone-a:turn-mode";
+
+AFRAME.registerComponent("stick-turn", {
+  schema: {
+    snapDeg: { type: "number", default: 45 },
+    smoothSpeed: { type: "number", default: 90 }, // deg/s at full deflection
+  },
+
   init: function () {
     this.rigEl = this.el.parentEl;
-    this.ready = true; // re-arm only after the stick recentres
+    this.cameraEl = document.getElementById("camera");
+    this.ready = true; // snap: re-arm only after the stick recentres
+    this.x = 0; // smooth: the stick's current x
+    this.mode = "snap";
+    try {
+      if (localStorage.getItem(TURN_MODE_KEY) === "smooth") this.mode = "smooth";
+    } catch (e) {}
+
+    this._before = new THREE.Vector3();
+    this._after = new THREE.Vector3();
 
     this.onStick = (e) => {
       if (!this.el.sceneEl.is("vr-mode")) return; // VR only
       const x = e.detail.x;
+      this.x = x;
+      if (this.mode !== "snap") return;
       if (this.ready && Math.abs(x) > 0.7) {
         const dir = x > 0 ? -1 : 1; // push right -> turn right
-        this.rigEl.object3D.rotation.y += dir * THREE.MathUtils.degToRad(SNAP_DEG);
+        this.turnBy(dir * this.data.snapDeg);
         this.ready = false;
       } else if (Math.abs(x) < 0.3) {
         this.ready = true; // re-arm
       }
     };
+    this.onClick = () => {
+      if (!this.el.sceneEl.is("vr-mode")) return;
+      this.mode = this.mode === "snap" ? "smooth" : "snap";
+      this.ready = true;
+      try {
+        localStorage.setItem(TURN_MODE_KEY, this.mode);
+      } catch (e) {}
+      this.toast(this.mode === "snap" ? "Turning: " + this.data.snapDeg + "° snaps" : "Turning: smooth");
+    };
     this.el.addEventListener("thumbstickmoved", this.onStick);
+    this.el.addEventListener("thumbstickdown", this.onClick);
   },
+
+  // Rotate the rig by `deg` about Y, keeping the head where it was.
+  turnBy: function (deg) {
+    const cam = this.cameraEl.object3D;
+    const rig = this.rigEl.object3D;
+    cam.getWorldPosition(this._before);
+    rig.rotation.y += THREE.MathUtils.degToRad(deg);
+    rig.updateMatrixWorld(true);
+    cam.getWorldPosition(this._after);
+    rig.position.x += this._before.x - this._after.x;
+    rig.position.z += this._before.z - this._after.z;
+  },
+
+  tick: function (t, dt) {
+    if (this.mode !== "smooth" || !this.el.sceneEl.is("vr-mode")) return;
+    const dead = 0.2;
+    const ax = Math.abs(this.x);
+    if (ax < dead) return;
+    // Past the dead zone, speed ramps from 0 to smoothSpeed at full push.
+    const k = (ax - dead) / (1 - dead);
+    const dir = this.x > 0 ? -1 : 1; // push right -> turn right
+    this.turnBy(dir * k * this.data.smoothSpeed * ((dt || 16) / 1000));
+  },
+
+  // The mode, in a pill a metre and a half in front of the eyes, for 1.6 s.
+  toast: function (text) {
+    const camEl = this.cameraEl;
+    if (!this.toastMesh) {
+      this.toastCanvas = document.createElement("canvas");
+      this.toastCanvas.width = 512;
+      this.toastCanvas.height = 96;
+      this.toastTex = new THREE.CanvasTexture(this.toastCanvas);
+      this.toastTex.colorSpace = THREE.SRGBColorSpace;
+      this.toastMat = new THREE.MeshBasicMaterial({
+        map: this.toastTex,
+        transparent: true,
+        depthTest: false, // always readable, never behind a wall
+        depthWrite: false,
+      });
+      this.toastMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5 * (96 / 512)), this.toastMat);
+      this.toastMesh.position.set(0, -0.15, -1.5);
+      this.toastMesh.renderOrder = 9000;
+      camEl.object3D.add(this.toastMesh);
+    }
+    const ctx = this.toastCanvas.getContext("2d");
+    ctx.clearRect(0, 0, 512, 96);
+    ctx.font = '600 42px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    const w = Math.min(504, ctx.measureText(text).width + 72);
+    const x = (512 - w) / 2;
+    const r = 44;
+    ctx.fillStyle = "rgba(11, 11, 16, 0.88)";
+    ctx.beginPath();
+    ctx.moveTo(x + r, 4);
+    ctx.arcTo(x + w, 4, x + w, 92, r);
+    ctx.arcTo(x + w, 92, x, 92, r);
+    ctx.arcTo(x, 92, x, 4, r);
+    ctx.arcTo(x, 4, x + w, 4, r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#e8eef8";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 256, 50);
+    this.toastTex.needsUpdate = true;
+    this.toastMesh.visible = true;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => (this.toastMesh.visible = false), 1600);
+  },
+
   remove: function () {
     this.el.removeEventListener("thumbstickmoved", this.onStick);
+    this.el.removeEventListener("thumbstickdown", this.onClick);
+    clearTimeout(this.toastTimer);
+    if (this.toastMesh) {
+      this.toastMesh.parent.remove(this.toastMesh);
+      this.toastMesh.geometry.dispose();
+      this.toastMat.dispose();
+      this.toastTex.dispose();
+    }
   },
 });
 

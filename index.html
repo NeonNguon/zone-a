@@ -1865,7 +1865,10 @@
              stick turns. Each component reads its own controller's stick and
              moves the rig, so which hand carries which is just this markup.
 
-             RIGHT controller: laser pointer + right-stick 45° snap turn.
+             RIGHT controller: laser pointer + right-stick turning — 45° snaps
+             by default, or smooth; CLICK the right stick to switch (a short
+             "Turning: ..." pill confirms it, and the headset remembers the
+             choice). Tunables: snapDeg / smoothSpeed (deg/s at full push).
              laser-controls fires the SAME mouseenter/mouseleave/click events
              as the desktop mouse, so image-hover and focus-on-click are
              reused as-is. raycaster objects:.clickable targets the images. -->
@@ -1873,7 +1876,7 @@
           id="rightHand"
           laser-controls="hand: right"
           raycaster="objects: .clickable; far: 100"
-          snap-turn
+          stick-turn="snapDeg: 45; smoothSpeed: 90"
         ></a-entity>
 
         <!-- LEFT controller: laser pointer + left-stick smooth movement. -->

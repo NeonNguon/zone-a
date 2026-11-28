@@ -10,8 +10,9 @@
 // and you are sitting where you pointed along the seat, facing the way the
 // bench faces, eyes at a sitting height. Get up by clicking the bench again
 // ("click to stand up") or simply by moving — walk or push the stick more
-// than a step, and you are put back on your feet in front of it. Snap-turn
-// and looking around keep you seated.
+// than a step, and you are put back on your feet in front of it. Turning
+// (snap or smooth: it pivots about the head) and looking around keep you
+// seated.
 //
 // SITTING HEIGHT works in the headset as on desktop: the rig is lowered by
 // (eyeHeight - your head's height in the rig) — on desktop the camera's
