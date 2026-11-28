@@ -291,11 +291,13 @@ AFRAME.registerComponent("zone-c-root", {
       "position",
       "-0.13 0 0.01"
     );
+    // Counter-clockwise, like the play triangle: listed clockwise it faced
+    // away from the viewer and was culled, leaving only the bar.
     tri(
       this.restartBtn,
-      "0.17 0.16 0",
-      "0.17 -0.16 0",
       "-0.05 0 0",
+      "0.17 -0.16 0",
+      "0.17 0.16 0",
       flat("#e8e8e8", 1)
     ).setAttribute("position", "0 0 0.01");
 
