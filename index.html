@@ -39,6 +39,10 @@
     <!-- Reusable đá mài terrazzo park bench (primitives + runtime canvas
          texture, zone-agnostic — instances are placed per zone). -->
     <script src="js/bench.js"></script>
+    <!-- Sitting on the benches: every terrazzo-bench attaches it (its
+         `sittable`, on by default). Point, click, sit; click or move to get
+         up. See js/bench-sit.js. -->
+    <script src="js/bench-sit.js"></script>
     <!-- PropKit — the small furniture (seat row, low table, child's bike,
          plastic bag), primitives + runtime canvases like the bench, but as
          plain BUILDERS returning a THREE.Group rather than as components:
@@ -230,6 +234,17 @@
         <!-- Guide avatar: colour over matte, stacked in one H.264 file (see
              js/guide-avatar.js). Muted + playsinline so it may play inline. -->
         <video id="avatar-video" src="avatar/avatar-stacked.mp4" loop muted playsinline
+               crossorigin="anonymous" preload="auto"></video>
+        <!-- Graffiti: the wide banner on the BACK of the lottery wall
+             (#lottery-graffiti-decal), the original piece on the Zone A
+             room's outer east wall facing the park (#zone-a-graffiti). -->
+        <img id="lottery-graffiti-wide" src="assets/lottery-graffiti-wide.png" />
+        <img id="lottery-graffiti" src="assets/lottery-graffiti.png" />
+        <!-- The cinema's guide (avatar C), by the Zone C info terminal. -->
+        <video id="avatar-c-video" src="avatar/avatar-c-stacked.mp4" loop muted playsinline
+               crossorigin="anonymous" preload="auto"></video>
+        <!-- The park's guide (avatar A), on the square. -->
+        <video id="avatar-a-video" src="avatar/avatar-a-stacked.mp4" loop muted playsinline
                crossorigin="anonymous" preload="auto"></video>
         <!-- The corridor's guide (avatar B). Each avatar has a <video>.json
              beside it, measured by tools/measure-avatar.py. -->
@@ -630,10 +645,38 @@
            400 m out. (A radius would not do: the spawn point is 39 m from the
            screen, the square's far corner 44 m.) See js/video-screen.js. If
            the Vimeo link ever changes, `src` here is the one thing to update.
-           Muted. -->
+           Muted.
+
+           IN THE HEADSET it plays on a WebXR compositor layer, not a WebGL
+           texture (the WebGL video upload made the park flicker on the Quest
+           — the same thing Zone C's cinema solved the same way). The layer is
+           drawn over everything, so it is shown only while you look at the
+           screen from in front with a clear view: `occluders` (the lottery
+           wall and the triptych) are ray-checked four times a second, and
+           the WebGL screen shows a still meanwhile. See js/video-screen.js. -->
+      <!-- GRAFFITI on the building, facing the park — the original "The
+           Lottery of Forgotten Dreams" piece (assets/lottery-graffiti.png,
+           2:1) on the OUTSIDE of the Zone A room's east wall: the plain white
+           wall you look at across the lawn from the square's west side, the
+           coral hallway mouth to its left. Measured by ray: the face is at
+           x 5.675 (where the lawn starts), z -6.3..-17.4 (11.1 m, centre
+           -11.85), up to 5 m. 9.4 x 4.7 m, 1 cm proud of the face, lower edge
+           0.15 m up, ~0.85 m clear of each end; yaw 90 turns the plane (+z)
+           to face +x, toward the park. Unlit, transparent for the spray, like
+           the banner on the lottery wall's back. World coordinates: it rides
+           the floorplan's numbers, so it moves by hand if Zone A does. -->
+      <a-plane
+        id="zone-a-graffiti"
+        width="9.4" height="4.7"
+        position="5.685 2.5 -11.85"
+        rotation="0 90 0"
+        material="src: #lottery-graffiti; shader: flat; transparent: true; depthWrite: false"
+      ></a-plane>
+
       <a-entity id="lottery-screen" position="33.5 0 19.3" rotation="0 180 0"
         video-screen="src: https://player.vimeo.com/progressive_redirect/playback/1226353089/rendition/1080p/file.mp4%20%281080p%29.mp4?loc=external&amp;log_user=0&amp;signature=9d3b7af835b9ec509ef48a895049f57d86bb45b0364ada139114e295ec491c65;
-                      width: 5.4; bottom: 0.9; region: 5 -60 90 60"
+                      width: 5.4; bottom: 0.9; region: 5 -60 90 60;
+                      occluders: #zone-b-wall, #zone-b-triptych"
       ></a-entity>
 
       <!-- ============================================================
@@ -1337,7 +1380,29 @@
           rotation="0 -90 0"
           image-wall="rows: 5; cols: 20; width: 22.46; aspect: 1.5; shuffle: true"
           wall-focus
-        ></a-entity>
+        >
+          <!-- GRAFFITI on the wall's BACK — "The Lottery of Forgotten Dreams"
+               sprayed across the plain slab you see from the east side of the
+               square (assets/lottery-graffiti-wide.png, a 2368x512 banner,
+               ~4.6:1, made to run the length of the wall). In the wall's own
+               frame: the tiles face +z, the slab's back face is at z -0.32
+               (2 cm gap + 0.3 m deep) facing -z, so the decal turns 180° and
+               stands 1 cm proud of it (z -0.33). The slab is 22.96 m long and
+               runs from the floor (local y -3, the root is raised 3 m) to
+               5.16 m; the decal is 21.5 x 4.65 m (the PNG's aspect), ~0.7 m
+               short of each end, its lower edge 0.2 m up (centre local y
+               -0.475), so its top is 0.3 m under the slab's. The painted part
+               (97% of the PNG's width, 88% of its height) spans ~20.8 m x
+               4.1 m. Unlit like the tiles, transparent for the spray's soft
+               edges. -->
+          <a-plane
+            id="lottery-graffiti-decal"
+            width="21.5" height="4.65"
+            position="0 -0.475 -0.33"
+            rotation="0 180 0"
+            material="src: #lottery-graffiti-wide; shader: flat; transparent: true; depthWrite: false"
+          ></a-plane>
+        </a-entity>
 
         <!-- ONE soft contact shadow along the foot of the wall's back slab —
              was a row of twenty little round per-tile pools (wall-contact-cue),
@@ -1537,7 +1602,17 @@
            beaconLabel, on each teleport-terminal; glitch dur / intensity / color /
            style / sound on the camera's transition-glitch.
            ============================================================ -->
-      <a-entity id="zone-b-teleport" zone-b-teleport>
+      <!-- Terminal A now stands right BESIDE the Lottery of Forgotten Dreams
+           info terminal (#info-terminal-b, at the image wall's south end), to
+           its right as you face it, 1.3 m centre to centre (their 1.14 m hit
+           boxes keep a ~0.16 m gap), turned the same way — the work's
+           statement and the way into its map as one pair. Read live off that
+           terminal, so it follows it. Back from the map you land 1.6 m in
+           front of Terminal A, facing it. (terminalAOffset, the old spot 10 m
+           west of the square's centre, applies again if terminalANextTo is
+           removed.) -->
+      <a-entity id="zone-b-teleport"
+                zone-b-teleport="terminalANextTo: #info-terminal-b; terminalAGap: 1.3">
         <a-entity
           id="terminal-a"
           teleport-terminal="screenSrc: assets/zone-b-map-saigon.jpg;
@@ -1632,6 +1707,25 @@
           rotation="0 90 0"
           spot-contact-cue="forceGlow: true"
         ></a-entity>
+
+        <!-- CINEMA GUIDE (avatar C) — waiting beside the info terminal, on its
+             LEFT as you face it (+z, toward the side wall), 1.25 m from it and
+             half a step forward: world (-18.6, 0, 11.25). NOT on its right:
+             that is toward the screen, and in the headset the film plays on a
+             compositor layer that is drawn over anything standing in front of
+             it — on this side he is only ever seen against wall (every line of
+             sight to him from inside the room meets the back wall beyond the
+             screen's +z edge). Local to #zone-c: y -3 counteracts the root's
+             raised y (floor). Speech 8: "This is the cinema room. / Press the
+             play button below the big screen to watch 'Go East, Young Man'."
+             Glowing floor cue, like every cue on this dark floor. -->
+        <a-entity
+          id="guide-avatar-c"
+          position="3.3 -3 11.75"
+          guide-avatar="src: #avatar-c-video; height: 1.95; contactGlow: true;
+                        sound: avatar/Avatar-speech-8.mp3;
+                        captions: avatar/Avatar-speech-8.captions.json"
+        ></a-entity>
       </a-entity>
 
       <!-- Desktop mouse cursor + raycaster (rayOrigin: mouse). Limits hits to
@@ -1679,13 +1773,62 @@
                 guide-arrows="from: #guide-avatar; to: #terminal-a2; via: 0 -4.6"></a-entity>
       <!-- ...and after his WELCOME BACK: to the Lottery of Forgotten Dreams —
            across the foyer to its coral +x doorway (z 0, 2.4 m wide), down
-           the hallway (x 5 to its open end at 10.2), and 5 m out onto the
-           park's concrete square, the image wall dead ahead at x 40. They
-           fade once you are within 2 m of the last one. -->
+           the hallway (x 5 to its open end at 10.2), and out onto the park's
+           square to the PARK GUIDE (avatar A, #guide-avatar-a at x 20.2),
+           stopping 1.8 m in front of him: he takes it from there. They fade
+           once you are within 2 m of the last one. -->
       <a-entity id="guide-arrows-lottery"
                 guide-arrows="from: #guide-avatar; line: back;
-                              via: 1.5 -1.6, 4.2 0, 10.2 0; end: 15.5 0;
+                              via: 1.5 -1.6, 4.2 0, 10.2 0; end: 18.4 0;
                               reach: 2"></a-entity>
+
+      <!-- PARK GUIDE (avatar A) — the artist with his camera, standing where
+           Terminal A used to (10 m west of the square's centre, x 20.2, z 0,
+           on the approach axis from the hallway mouth): the first thing you
+           meet walking out onto the square, at the end of the foyer guide's
+           arrows. Speech 6: "This is a park along the banks of the Saigon
+           River. / Look around to enjoy the scenery and walk over to the big
+           wall / to check out 'The Lottery of Forgotten Dreams'. / Once you
+           have seen everything, you can come back to me for more guidance."
+           His framing comes from avatar/avatar-a-stacked.json (he stands lower
+           in his frame than the others: measured, not typed). World
+           coordinates, like everything on the square. -->
+      <a-entity
+        id="guide-avatar-a"
+        position="20.2 0 0"
+        guide-avatar="src: #avatar-a-video; height: 1.95;
+                      sound: avatar/Avatar-speech-6.mp3;
+                      captions: avatar/Avatar-speech-6.captions.json;
+                      doneSound: avatar/Avatar-speech-7.mp3;
+                      doneCaptions: avatar/Avatar-speech-7.captions.json;
+                      doneOn: zonebreturned"
+      ></a-entity>
+      <!-- ...and his arrows, after he has spoken: across the square to the
+           big wall's south end, stopping in front of the pair of terminals
+           there — the work's statement and, to its right, the way into its
+           map (Terminal A) — where the visitor lands back from the map too.
+           They fade once you are within 1.5 m of the last one, or when he
+           sends you on to the cinema. -->
+      <a-entity
+        id="guide-arrows-a"
+        guide-arrows="from: #guide-avatar-a; startOffset: 0.8 0 0.5;
+                      end: 36.7 11.7; reach: 1.5; until: done"
+      ></a-entity>
+      <!-- ONCE YOU HAVE BEEN TO THE MAP AND BACK (zone-b-teleport fires
+           `zonebreturned`), a click on him plays speech 7: "After you've seen
+           'The Lottery of Forgotten Dreams', / I invite you now to proceed to
+           the final room." — and then these arrows lead to the middle of the
+           cinema (Zone C, the final room): back across the square, through
+           the coral hallway (z 0), across the foyer past the spawn point,
+           through the dark passage (z -0.2) and into the room's centre
+           (-14.7, 0.2, read off the floorplan's zoneC). They fade within 2 m
+           of the last one. -->
+      <a-entity
+        id="guide-arrows-a-cinema"
+        guide-arrows="from: #guide-avatar-a; line: done;
+                      startOffset: -0.8 0 0.3;
+                      via: 10.2 0, 4 0, -6 -0.2; end: -14.7 0.2; reach: 2"
+      ></a-entity>
 
       <!-- CAMERA RIG: empty parent at floor level holding the camera + both
            controllers. VR locomotion moves the RIG (view + hands together)
