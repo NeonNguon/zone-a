@@ -40,9 +40,17 @@ const POSTER_URL = "video/thumbnail.jpg";
 //   controlsScale          — uniform size of the control strip (1 = as authored)
 //                            — the strip sits just below the screen's bottom edge.
 //   controlsFadeDelay      — idle ms before the control strip fades out.
-//   audioRefDistance       — full-volume radius of the screen audio (m).
-//   audioRolloff           — exponential falloff beyond that radius.
+//   audioFade              — the film is at full volume ANYWHERE inside the
+//                            cinema room; outside it, it fades over this many
+//                            metres from the room's walls (e^-d/audioFade).
+// The visitor's own volume (− / + on the control strip, 25-150%) multiplies
+// on top, and is remembered on the device.
 // ----------------------------------------------------------------
+// The visitor's film volume, in steps (× the room level); 1 is the default.
+// Capped at 1.5: past that a loudly-mixed soundtrack would start to distort.
+const ZONE_C_VOLUMES = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
+const ZONE_C_VOLUME_KEY = "zone-a:cinema-volume";
+
 AFRAME.registerComponent("zone-c-root", {
   schema: {
     offset: { type: "vec3", default: { x: -10, y: 3, z: 0 } },
@@ -61,8 +69,7 @@ AFRAME.registerComponent("zone-c-root", {
     // as authored); leave room below the screen for it via screenHeightAboveFloor.
     controlsScale: { type: "number", default: 1 },
     controlsFadeDelay: { type: "number", default: 4000 }, // ms
-    audioRefDistance: { type: "number", default: 8 },
-    audioRolloff: { type: "number", default: 5 },
+    audioFade: { type: "number", default: 1.5 }, // m, outside the room
   },
 
   init: function () {
@@ -87,6 +94,14 @@ AFRAME.registerComponent("zone-c-root", {
     this.usingLayer = false; // film is on the XR layer (WebGL screen detached)
     this.layerComposited = false; // quad currently in the session's render state?
     this._threeLayer = null; // three's projection layer (the scene) to keep alongside
+
+    // The visitor's volume step: remembered on the device, else 100%.
+    this.volIdx = ZONE_C_VOLUMES.indexOf(1);
+    try {
+      const saved = parseFloat(localStorage.getItem(ZONE_C_VOLUME_KEY));
+      const i = ZONE_C_VOLUMES.indexOf(saved);
+      if (i >= 0) this.volIdx = i;
+    } catch (e) {}
 
     this.buildVideo();
     this.build();
@@ -293,12 +308,49 @@ AFRAME.registerComponent("zone-c-root", {
     this.fillEl = plane(this.trackHit, 1, 0.06, flat("#ffffff", 1));
     this.knobEl = plane(this.trackHit, 0.05, 0.2, flat("#ffffff", 1));
 
+    // --- volume: [−] [level bars] [+] ---------------------------------------
+    // Same dark buttons and flat light icons as play/restart. The bars rise
+    // in height, one per step (25..150%), lit up to the current level.
+    this.volDownBtn = plane(strip, 0.6, 0.6, flat("#1d1d1d", 0.9));
+    plane(this.volDownBtn, 0.3, 0.07, flat("#e8e8e8", 1)).setAttribute(
+      "position",
+      "0 0 0.01"
+    );
+    this.volUpBtn = plane(strip, 0.6, 0.6, flat("#1d1d1d", 0.9));
+    plane(this.volUpBtn, 0.3, 0.07, flat("#e8e8e8", 1)).setAttribute(
+      "position",
+      "0 0 0.01"
+    );
+    plane(this.volUpBtn, 0.07, 0.3, flat("#e8e8e8", 1)).setAttribute(
+      "position",
+      "0 0 0.01"
+    );
+    this.volBarsEl = document.createElement("a-entity");
+    strip.appendChild(this.volBarsEl);
+    this.volBars = ZONE_C_VOLUMES.map((v, i) => {
+      const h = 0.1 + i * 0.05;
+      const bar = plane(this.volBarsEl, 0.055, h, flat("#4a4a4a", 1));
+      // Bottoms aligned, 0.08 apart, centred on the group.
+      bar.setAttribute(
+        "position",
+        `${(i - (ZONE_C_VOLUMES.length - 1) / 2) * 0.08} ${h / 2 - 0.18} 0.01`
+      );
+      return bar;
+    });
+    this.updateVolumeUI();
+
     // --- Pass 2 placeholder: fullscreen button will live here -------------
     this.fsSlot = plane(strip, 0.6, 0.6, flat("#1d1d1d", 0.25));
 
     // Hit targets that gain/lose the `clickable` class with strip visibility,
     // so a faded-out strip stops catching raycasts entirely.
-    this.stripClickables = [this.playBtn, this.restartBtn, this.trackHit];
+    this.stripClickables = [
+      this.playBtn,
+      this.restartBtn,
+      this.trackHit,
+      this.volDownBtn,
+      this.volUpBtn,
+    ];
 
     // Hover bookkeeping: while any pointer rests ON the strip it never fades.
     this.onStripEnter = () => {
@@ -328,6 +380,11 @@ AFRAME.registerComponent("zone-c-root", {
     };
     this.restartBtn.addEventListener("click", this.onRestartClick);
 
+    this.onVolDown = () => this.changeVolume(-1);
+    this.onVolUp = () => this.changeVolume(1);
+    this.volDownBtn.addEventListener("click", this.onVolDown);
+    this.volUpBtn.addEventListener("click", this.onVolUp);
+
     // Seek: press starts a scrub (and seeks immediately); tick() follows the
     // pointer while held; release anywhere ends it. mousedown/mouseup come
     // from the desktop cursor, triggerup from the VR controller.
@@ -348,7 +405,10 @@ AFRAME.registerComponent("zone-c-root", {
     // Panel width is capped so it does NOT track the wall-filling screen width
     // (that made it huge); a compact fixed-ish strip, then controlsScale tunes it.
     const screenW = this.screenW || d.screenWidth;
-    const panelW = Math.min(5.5, Math.max(4.5, screenW * 0.6));
+    // + VOL_W: the volume block is ADDED to the panel, so the seek track keeps
+    // the length it had before the volume control existed.
+    const VOL_W = 2.25;
+    const panelW = Math.min(5.5, Math.max(4.5, screenW * 0.6)) + VOL_W;
     const panelH = 0.7;
 
     // The strip sits just BELOW the screen's bottom edge, flush against the
@@ -370,8 +430,17 @@ AFRAME.registerComponent("zone-c-root", {
     this.restartBtn.setAttribute("position", `${restartX} 0 0.01`);
     this.fsSlot.setAttribute("position", `${fsX} 0 0.01`);
 
+    // Volume, between the seek track and the reserved slot:
+    //   [−] 0.7 [bars] 0.7 [+] 0.85 [fs]
+    const volUpX = fsX - 0.85;
+    const volBarsX = volUpX - 0.7;
+    const volDownX = volBarsX - 0.7;
+    this.volUpBtn.setAttribute("position", `${volUpX} 0 0.01`);
+    this.volBarsEl.setAttribute("position", `${volBarsX} 0 0.01`);
+    this.volDownBtn.setAttribute("position", `${volDownX} 0 0.01`);
+
     const trackLeft = restartX + 0.75;
-    const trackRight = fsX - 0.75;
+    const trackRight = volDownX - 0.75;
     this.trackW = trackRight - trackLeft;
     this.trackHit.setAttribute("width", this.trackW);
     this.trackHit.setAttribute(
@@ -481,6 +550,7 @@ AFRAME.registerComponent("zone-c-root", {
   // --- per-frame: fade animation, idle timeout, scrub follow, progress ----
   tick: function (time, dt) {
     this.now = time;
+    this.updateAudioGain(); // the room fade follows the visitor (cheap; change-guarded)
 
     if (this.usingLayer) {
       // Film on the WebXR compositor layer: composite it only while the viewer
@@ -909,12 +979,18 @@ AFRAME.registerComponent("zone-c-root", {
   // --- positional audio ---------------------------------------------------
   // The video's sound is pulled out of the element and localised AT THE
   // SCREEN via THREE.PositionalAudio (setMediaElementSource reroutes the
-  // element's output entirely, so nothing plays "in your head"). Exponential
-  // distance model: full volume within audioRefDistance of the screen,
-  // falling off at audioRolloff beyond it — with the defaults (8 / 5) the
-  // film is clearly present ~10 m out. NOTE: spawn is now only 10 m from the
-  // screen, so some sound carries there (~1/3 volume with the defaults) —
-  // raise audioRolloff if spawn should stay quieter.
+  // element's output entirely, so nothing plays "in your head").
+  //
+  // HOW LOUD is decided by the ROOM, not the distance. It used to be an
+  // exponential distance falloff (full within 8 m of the screen, rolloff 5),
+  // steep enough to keep the film out of the foyer — and steep enough that at
+  // the benches, ~10.5 m out, it played at about a quarter volume, and by the
+  // entrance at ~5%. Now the panner does no distance attenuation at all (a
+  // reference distance far beyond the room; it still PANS, so the sound comes
+  // from the screen), and updateAudioGain sets the level: full anywhere inside
+  // the cinema's footprint (from the floorplan), fading over audioFade metres
+  // outside its walls — about a quarter in the passage, nothing in the foyer —
+  // times the visitor's own volume.
   // Built here (not init) because creating an AudioContext outside a user
   // gesture leaves it suspended on Quest/mobile.
   initAudio: function () {
@@ -939,17 +1015,63 @@ AFRAME.registerComponent("zone-c-root", {
 
     const audio = new THREE.PositionalAudio(this.listener);
     audio.setMediaElementSource(this.videoEl);
-    audio.setDistanceModel("exponential");
-    audio.setRefDistance(this.data.audioRefDistance);
-    audio.setRolloffFactor(this.data.audioRolloff);
+    // No distance attenuation inside 1 km: panning only (see above).
+    audio.setDistanceModel("inverse");
+    audio.setRefDistance(1000);
+    audio.setRolloffFactor(1);
     this.screenEl.object3D.add(audio); // localised at the screen itself
     this.audio = audio;
+    this._gain = -1;
+    this.updateAudioGain();
   },
 
   applyAudioTunables: function () {
+    this._gain = -1; // re-apply on the next update
+    this.updateAudioGain();
+  },
+
+  // The film's level: the visitor's volume × 1 inside the room, fading with
+  // the distance outside its walls. Set only when it changes, ramped (the
+  // setVolume time constant) so walking through the doorway never clicks.
+  updateAudioGain: function () {
     if (!this.audio) return;
-    this.audio.setRefDistance(this.data.audioRefDistance);
-    this.audio.setRolloffFactor(this.data.audioRolloff);
+    let room = 1;
+    const b = this.zoneCBounds();
+    const cam = this._cameraEl || (this._cameraEl = document.getElementById("camera"));
+    if (b && cam) {
+      const p = cam.object3D.getWorldPosition(
+        this._camPos || (this._camPos = new THREE.Vector3())
+      );
+      const dx = Math.max(b.xmin - p.x, 0, p.x - b.xmax);
+      const dz = Math.max(b.zmin - p.z, 0, p.z - b.zmax);
+      const out = Math.hypot(dx, dz);
+      if (out > 0) room = Math.exp(-out / Math.max(0.1, this.data.audioFade));
+    }
+    const gain = ZONE_C_VOLUMES[this.volIdx] * room;
+    if (Math.abs(gain - this._gain) < 0.005) return;
+    this._gain = gain;
+    this.audio.setVolume(gain);
+  },
+
+  // − / + on the strip: one step down or up, remembered on the device.
+  changeVolume: function (step) {
+    this.activity();
+    const i = Math.max(0, Math.min(ZONE_C_VOLUMES.length - 1, this.volIdx + step));
+    if (i === this.volIdx) return;
+    this.volIdx = i;
+    try {
+      localStorage.setItem(ZONE_C_VOLUME_KEY, String(ZONE_C_VOLUMES[i]));
+    } catch (e) {}
+    this.updateVolumeUI();
+    this.updateAudioGain();
+  },
+
+  // The level bars: lit up to the current step, dim beyond it.
+  updateVolumeUI: function () {
+    if (!this.volBars) return;
+    this.volBars.forEach((bar, i) => {
+      bar.setAttribute("material", "color", i <= this.volIdx ? "#e8e8e8" : "#4a4a4a");
+    });
   },
 
   remove: function () {
@@ -965,6 +1087,8 @@ AFRAME.registerComponent("zone-c-root", {
     this.screenEl.removeEventListener("mouseenter", this.onScreenEnter);
     this.playBtn.removeEventListener("click", this.onPlayClick);
     this.restartBtn.removeEventListener("click", this.onRestartClick);
+    this.volDownBtn.removeEventListener("click", this.onVolDown);
+    this.volUpBtn.removeEventListener("click", this.onVolUp);
     this.trackHit.removeEventListener("mousedown", this.onTrackDown);
     this.stripClickables.forEach((el) => {
       el.removeEventListener("mouseenter", this.onStripEnter);
@@ -1187,9 +1311,9 @@ AFRAME.registerComponent("screen-contact-cue", {
 //     (dark plane only until it loads). No play glyph — hover brings up the
 //     strip.
 //   • Click the screen → video plays, sound clearly localised AT the screen.
-//   • Walk back to spawn → audio drops off clearly but no longer to
-//     near-nothing (~1/3 volume — the zone moved in); raise audioRolloff if
-//     spawn should be quieter.
+//   • Anywhere in the room → the film at full volume (× your − / + level);
+//     walk out through the passage → it fades away, nothing in the foyer
+//     (audioFade sets how fast).
 //   • Hover/move the mouse over screen or strip → the control strip fades in
 //     just below the screen's bottom edge (controlsScale sizes it); leave
 //     everything idle ~4 s → strip fades out and no longer blocks clicks behind
@@ -1220,9 +1344,9 @@ AFRAME.registerComponent("screen-contact-cue", {
 //
 // Live tuning from the console, e.g.:
 //   document.getElementById('zone-c')
-//     .setAttribute('zone-c-root', 'audioRefDistance', 10)
+//     .setAttribute('zone-c-root', 'audioFade', 2.5)
 //   ...same for offset / screenWidth / screenHeightAboveFloor /
-//   controlsFadeDelay / audioRolloff. The cue's knobs live on its own child
+//   controlsFadeDelay / audioFade. The cue's knobs live on its own child
 //   entity: document.querySelector('[screen-contact-cue]')
 //     .setAttribute('screen-contact-cue', 'cueDepth', 3)
 // ================================================================
