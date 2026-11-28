@@ -560,6 +560,7 @@ AFRAME.registerComponent("zone-c-root", {
       // screen as the rig moves.
       this.updateLayerVisibility();
       if (this.layerComposited) this.updateXRLayerTransform();
+      else this.updatePreview(time); // outside the room: the moving preview
     } else if (this.started && this.videoTexture) {
       // Screen fails to BLACK, not white. The flat material's colour multiplies
       // the video map, so white shows the video and black shows black. Whenever
@@ -912,6 +913,46 @@ AFRAME.registerComponent("zone-c-root", {
     this._hasFrame = undefined;
   },
 
+  // THE PREVIEW: what the WebGL screen shows while the compositor layer owns
+  // the film and you are OUTSIDE the cinema (the layer is off there — it has
+  // no depth and would show through the walls). Was the poster still, so the
+  // film seemed to stop the moment you stepped out, while its sound played on.
+  // Now, while the film plays, the screen shows a SMALL copy of the current
+  // frame (480x270), redrawn ~10 times a second: an upload a sixteenth the
+  // size of a 1080p frame, under half as often — light enough not to bring
+  // back the decode-into-texture contention the layer exists to avoid. Seen
+  // through the doorway it moves; paused, it keeps the frame it stopped on.
+  // Inside the room it does nothing (the layer covers the screen).
+  updatePreview: function (time) {
+    const v = this.videoEl;
+    if (!this.started || v.paused || v.ended || v.readyState < 2) return;
+    if (time < (this._nextPreview || 0)) return;
+    this._nextPreview = time + 100;
+    if (!this.previewCanvas) {
+      this.previewCanvas = document.createElement("canvas");
+      this.previewCanvas.width = 480;
+      this.previewCanvas.height = 270;
+      this.previewTexture = new THREE.CanvasTexture(this.previewCanvas);
+      this.previewTexture.colorSpace = THREE.SRGBColorSpace;
+      this.previewTexture.minFilter = THREE.LinearFilter;
+      this.previewTexture.generateMipmaps = false;
+    }
+    try {
+      this.previewCanvas
+        .getContext("2d")
+        .drawImage(v, 0, 0, this.previewCanvas.width, this.previewCanvas.height);
+    } catch (e) {
+      return; // a frame not ready to copy: try again next time
+    }
+    this.previewTexture.needsUpdate = true;
+    const mesh = this.screenEl.getObject3D("mesh");
+    if (mesh && mesh.material && mesh.material.map !== this.previewTexture) {
+      mesh.material.map = this.previewTexture;
+      mesh.material.color.set("#ffffff");
+      mesh.material.needsUpdate = true;
+    }
+  },
+
   destroyXRLayer: function (restore) {
     if (!this.xrLayer) return;
     const session = this.el.sceneEl.renderer.xr.getSession();
@@ -1116,6 +1157,7 @@ AFRAME.registerComponent("zone-c-root", {
     }
     if (this.videoTexture) this.videoTexture.dispose();
     if (this.posterTexture) this.posterTexture.dispose();
+    if (this.previewTexture) this.previewTexture.dispose();
     if (this._blobUrl) URL.revokeObjectURL(this._blobUrl);
   },
 });
