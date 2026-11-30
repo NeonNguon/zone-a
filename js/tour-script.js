@@ -62,7 +62,7 @@
 //       the visitor clicks that teleport terminal themselves (Next does it
 //       too); the next stop should be where its jump lands
 //   { type: "film", target: "#zone-c" }
-//       the first Next starts the film, the next one ends the tour
+//       the first Next starts the film, the next one stops it and moves on
 //
 // ids starting with # are the ids in index.html. Stops of one section must
 // carry exactly the same section name, and follow one another.
@@ -405,5 +405,16 @@ window.TourScript = [
     // end).
     stand: { target: "#zone-c", distance: 8.5, bearing: 90 },
     action: { type: "film", target: "#zone-c" },
+  },
+
+  // ---- The end (back in the foyer) ------------------------------------------
+  {
+    id: "end",
+    section: "The end",
+    space: "main",
+    label: "The end",
+    // In front of the End terminal, beside the foyer guide.
+    stand: { target: "#end-terminal", front: 1.6 },
+    action: { type: "none" },
   },
 ];
