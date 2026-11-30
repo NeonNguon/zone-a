@@ -707,6 +707,7 @@ AFRAME.registerComponent("map-focus", {
     const rect = this.sphereScreenRect(target);
     const file = target.dataset.file || "";
     this.imgEl.src = file ? "web4map/" + encodeURIComponent(file) : "";
+    showWhenLoaded(this.imgEl); // js/zone-b.js: never the last picture first
     this.titleEl.textContent = target.getAttribute("data-title") || "";
     this.yearEl.textContent = "2026"; // literal constant, matching the wall
 

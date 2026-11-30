@@ -805,6 +805,23 @@ AFRAME.registerComponent("slab-contact-cue", {
 //   navBtnOffset / navTextWidth — no longer read: VR paging is a row of
 //               buttons under the caption.
 // ----------------------------------------------------------------
+// The web overlay's <img> is SHARED by the wall, the triptych and the map,
+// and a browser keeps showing an <img>'s previous picture until a new src
+// has loaded — so a reveal could open on the last picture seen (another
+// sphere's, or the wall's). Hide it until its own file is in.
+function showWhenLoaded(img) {
+  if (img.complete && img.naturalWidth > 0) {
+    img.style.visibility = "";
+    return;
+  }
+  img.style.visibility = "hidden";
+  const show = function () {
+    img.style.visibility = "";
+  };
+  img.addEventListener("load", show, { once: true });
+  img.addEventListener("error", show, { once: true });
+}
+
 AFRAME.registerComponent("wall-focus", {
   schema: {
     distance: { type: "number", default: 1.8 },
@@ -1182,6 +1199,7 @@ AFRAME.registerComponent("wall-focus", {
     // the manifest-file convention.
     this.imgEl.style.opacity = "1"; // clear any residue from a prior cross-fade
     this.imgEl.src = this.tileWebSrc(tile);
+    showWhenLoaded(this.imgEl);
     this.titleEl.textContent = tile.getAttribute("data-title") || "";
     this.yearEl.textContent = "2026"; // literal constant, not read from data
     // Remember the home image/title so dismiss restores them (paging swaps them).
