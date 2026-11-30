@@ -97,6 +97,15 @@ window.TourScript = [
     space: "corridor",
     label: "About this work",
     stand: { target: "#info-terminal-a", front: 1.5 },
+    action: { type: "none" },
+  },
+  {
+    id: "about-a-read",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "Reading: About this work",
+    // The same spot: no fade, the text simply opens.
+    stand: { target: "#info-terminal-a", front: 1.5 },
     action: { type: "info", target: "#info-terminal-a" },
   },
   {
@@ -239,6 +248,15 @@ window.TourScript = [
     label: "About this work",
     // Where his arrows end.
     stand: { target: "#info-terminal-b", front: 1.6 },
+    action: { type: "none" },
+  },
+  {
+    id: "about-b-read",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "Reading: About this work",
+    // The same spot: no fade, the text simply opens.
+    stand: { target: "#info-terminal-b", front: 1.6 },
     action: { type: "info", target: "#info-terminal-b" },
   },
   {
@@ -264,6 +282,15 @@ window.TourScript = [
     section: "The Lottery of Forgotten Dreams",
     space: "main",
     label: "Ticket 485496",
+    stand: { target: "#info-terminal-d", front: 1.6 },
+    action: { type: "none" },
+  },
+  {
+    id: "ticket-read",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "Reading: Ticket 485496",
+    // The same spot: no fade, the text simply opens.
     stand: { target: "#info-terminal-d", front: 1.6 },
     action: { type: "info", target: "#info-terminal-d" },
   },
@@ -334,6 +361,15 @@ window.TourScript = [
     section: "Go East, Young Man",
     space: "main",
     label: "About this film",
+    stand: { target: "#info-terminal-c", front: 1.5 },
+    action: { type: "none" },
+  },
+  {
+    id: "about-c-read",
+    section: "Go East, Young Man",
+    space: "main",
+    label: "Reading: About this film",
+    // The same spot: no fade, the text simply opens.
     stand: { target: "#info-terminal-c", front: 1.5 },
     action: { type: "info", target: "#info-terminal-c" },
   },
