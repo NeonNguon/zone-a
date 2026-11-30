@@ -42,6 +42,9 @@
 //   vrSideDistance 1.3 ...metres from the eyes
 //   vrSideDrop   -0.3  ...metres below eye level (negative: above)
 //   messageMs    4500  how long "You can now explore freely." stays
+//   vrMessageMs  3500  ...in the headset (at least; longer text, longer)
+//   vrMessageDistance 1.6  the headset's message stands this far ahead, in
+//                      the room (not on the visor)
 // ================================================================
 (function () {
   const Tour = window.Tour;
@@ -53,6 +56,8 @@
     vrSideDistance: 1.3,
     vrSideDrop: -0.3, // negative: ABOVE eye level
     messageMs: 4500,
+    vrMessageMs: 3500,
+    vrMessageDistance: 1.6,
   });
 
   const TEXT = {
@@ -476,6 +481,7 @@
 
   function clearToast() {
     if (!vrToast) return;
+    clearInterval(vrToast.fader);
     vrToast.restore();
     vrToast.plane.dispose();
     if (vrToast.el.parentNode) vrToast.el.parentNode.removeChild(vrToast.el);
@@ -511,17 +517,47 @@
         ctx.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * LINE + 2);
       });
     });
-    const s = 1.4 / REF;
-    plane.el.setAttribute("position", "0 -0.3 -1.4");
-    plane.el.setAttribute("scale", s + " " + s + " " + s);
-    camEl.appendChild(plane.el);
+    // IN THE ROOM, not on the visor: placed once, vrMessageDistance ahead
+    // along the head's yaw at eye level, facing the eyes; it stays there
+    // while the head turns, then fades out.
+    const d = Tour.config.vrMessageDistance;
+    const s = d / REF;
+    camEl.object3D.updateMatrixWorld(true);
+    camEl.object3D.getWorldPosition(_cam);
+    camEl.object3D.getWorldQuaternion(_q);
+    _e.setFromQuaternion(_q, "YXZ");
+    const yaw = _e.y;
+    plane.el.object3D.position.set(
+      _cam.x - Math.sin(yaw) * d,
+      _cam.y - 0.1,
+      _cam.z - Math.cos(yaw) * d
+    );
+    plane.el.object3D.rotation.set(0, yaw, 0);
+    plane.el.object3D.scale.set(s, s, s);
+    scene().appendChild(plane.el);
     vrToast = { el: plane.el, plane: plane, restore: window.FocusStage.onTop(plane.el, ORDER.text) };
-    msgTimer = setTimeout(clearToast, messageTime(text));
+    msgTimer = setTimeout(fadeToast, messageTime(text, true));
   }
 
-  // Long enough to read: messageMs, or longer for a longer message.
-  function messageTime(text) {
-    return Math.max(Tour.config.messageMs, String(text).split(/\s+/).length * 400);
+  function fadeToast() {
+    if (!vrToast) return;
+    const t0 = performance.now();
+    const toast = vrToast;
+    toast.fader = setInterval(function () {
+      const mesh = toast.el.getObject3D("mesh");
+      const k = Math.min(1, (performance.now() - t0) / 600);
+      if (mesh) mesh.material.opacity = 1 - k;
+      if (k >= 1) clearToast();
+    }, 30);
+  }
+
+  // Long enough to read: messageMs, or longer for a longer message. In the
+  // headset a little quicker (vrMessageMs, 220 ms a word).
+  function messageTime(text, vrNow) {
+    const words = String(text).split(/\s+/).length;
+    return vrNow
+      ? Math.max(Tour.config.vrMessageMs, words * 220)
+      : Math.max(Tour.config.messageMs, words * 400);
   }
 
   // ==== Tour.ui =============================================================
