@@ -100,6 +100,16 @@ window.TourScript = [
     action: { type: "info", target: "#info-terminal-a" },
   },
   {
+    id: "apartment-1",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "Apartment 1",
+    // Just inside the door, looking around before the first picture opens:
+    // 4.8 m out from the picture on the back wall.
+    stand: { target: "#atpihl-2", front: 4.8 },
+    action: { type: "none" },
+  },
+  {
     id: "picture-1",
     section: "All the Places I Have Lived",
     space: "corridor",
@@ -124,6 +134,16 @@ window.TourScript = [
     action: { type: "picture", target: "#atpihl-3", reveal: false },
   },
   {
+    id: "apartment-2",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "Apartment 2",
+    // Just inside the door, looking around before the first picture opens:
+    // 2.8 m out from the picture on the back wall.
+    stand: { target: "#atpihl-5", front: 2.8 },
+    action: { type: "none" },
+  },
+  {
     id: "picture-4",
     section: "All the Places I Have Lived",
     space: "corridor",
@@ -146,6 +166,16 @@ window.TourScript = [
     label: "ATPIHL6", // apartment 2
     stand: { target: "#atpihl-6", front: 1.6 },
     action: { type: "picture", target: "#atpihl-6", reveal: false },
+  },
+  {
+    id: "apartment-3",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "Apartment 3",
+    // Just inside the door, looking around before the first picture opens:
+    // 2.8 m out from the picture on the back wall.
+    stand: { target: "#atpihl-8", front: 2.8 },
+    action: { type: "none" },
   },
   {
     id: "picture-7",
@@ -216,7 +246,16 @@ window.TourScript = [
     section: "The Lottery of Forgotten Dreams",
     space: "main",
     label: "The wall",
-    // Far enough back to take in the whole wall.
+    // Far enough back to take in the whole wall; look around first.
+    stand: { target: "#zone-b-wall", front: 9 },
+    action: { type: "none" },
+  },
+  {
+    id: "wall-pictures",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "Pictures from the wall",
+    // The same spot: no fade, the first picture simply opens.
     stand: { target: "#zone-b-wall", front: 9 },
     action: { type: "wall", target: "#zone-b-wall", count: 6 },
   },
@@ -233,6 +272,14 @@ window.TourScript = [
     section: "The Lottery of Forgotten Dreams",
     space: "main",
     label: "The triptych",
+    stand: { target: "#zone-b-triptych-stack", front: 3.5 },
+    action: { type: "none" },
+  },
+  {
+    id: "triptych-pictures",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "The triptych, up close",
     stand: { target: "#zone-b-triptych-stack", front: 3.5 },
     action: { type: "wall", target: "#zone-b-triptych" },
   },
