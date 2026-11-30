@@ -9,7 +9,7 @@
          browser can keep running an old cached copy (GitHub Pages allows 10
          minutes of caching, and the Quest keeps it across restarts). The same
          stamp shows on the loading screen and in the console. -->
-    <meta name="build" content="20261130-0539" />
+    <meta name="build" content="20261130-0546" />
     <script>
       console.log("[build] " + document.querySelector('meta[name="build"]').content);
     </script>
@@ -20,85 +20,88 @@
 
     <!-- Shared captions loader + custom components, in <head> AFTER A-Frame
          so the components are registered before <a-scene> parses them. -->
-    <script src="js/captions.js?v=20261130-0539"></script>
-    <script src="js/audio.js?v=20261130-0539"></script>
-    <script src="js/components.js?v=20261130-0539"></script>
+    <script src="js/captions.js?v=20261130-0546"></script>
+    <script src="js/audio.js?v=20261130-0546"></script>
+    <script src="js/components.js?v=20261130-0546"></script>
     <!-- Zone B (10×10 image wall). AFTER components.js: it reuses that file's
          hover/focus components (its wall width is pinned in the tag below —
          the old auto-size-from-Zone-A's-ring path died with the ring). -->
-    <script src="js/zone-b.js?v=20261130-0539"></script>
+    <script src="js/zone-b.js?v=20261130-0546"></script>
     <!-- Zone B floor map (100 locations behind the wall). AFTER zone-b.js so
          it can read the wall's placement + width as its own defaults. -->
-    <script src="js/zone-b-map.js?v=20261130-0539"></script>
+    <script src="js/zone-b-map.js?v=20261130-0546"></script>
     <!-- Shared transition + teleport machinery (transition-glitch component,
          TeleportRig helper) — zone-agnostic, reused by the zone teleports. -->
-    <script src="js/transition.js?v=20261130-0539"></script>
+    <script src="js/transition.js?v=20261130-0546"></script>
     <!-- Shared terminal furniture (pedestal + screen + hover + hit box),
          used by the teleport terminals and the per-zone info terminals. -->
-    <script src="js/terminal-kit.js?v=20261130-0539"></script>
+    <script src="js/terminal-kit.js?v=20261130-0546"></script>
     <!-- Zone B triptych sub-zone (three stacked Ticket 485496 images).
          AFTER zone-b.js: it sizes its images from the wall's live tile
          metrics and reuses its hover/focus components. -->
-    <script src="js/zone-b-triptych.js?v=20261130-0539"></script>
+    <script src="js/zone-b-triptych.js?v=20261130-0546"></script>
     <!-- Zone C (outdoor cinema screen). -->
-    <script src="js/zone-c.js?v=20261130-0539"></script>
-    <!-- In-scene exhibition title (floats in front of spawn, dissolves on
-         first exploration input or after a hold time). -->
-    <script src="js/title.js?v=20261130-0539"></script>
+    <script src="js/zone-c.js?v=20261130-0546"></script>
+    <!-- In-scene exhibition title (floats in front of spawn from the moment
+         the visitor leaves the start screen; dissolves once they walk). -->
+    <script src="js/title.js?v=20261130-0546"></script>
+    <!-- Permanent in-scene controls sign beside the title card (reads its
+         text from js/zone-texts.js, loaded in this <head> too). -->
+    <script src="js/controls-sign.js?v=20261130-0546"></script>
     <!-- Reusable đá mài terrazzo park bench (primitives + runtime canvas
          texture, zone-agnostic — instances are placed per zone). -->
-    <script src="js/bench.js?v=20261130-0539"></script>
+    <script src="js/bench.js?v=20261130-0546"></script>
     <!-- Sitting on the benches: every terrazzo-bench attaches it (its
          `sittable`, on by default). Point, click, sit; click or move to get
          up. See js/bench-sit.js. -->
-    <script src="js/bench-sit.js?v=20261130-0539"></script>
+    <script src="js/bench-sit.js?v=20261130-0546"></script>
     <!-- PropKit — the small furniture (seat row, low table, child's bike,
          plastic bag), primitives + runtime canvases like the bench, but as
          plain BUILDERS returning a THREE.Group rather than as components:
          corridor-root puts them inside its own group so they ride its offset,
          hide with its `shown` and go in its teardown. AFTER bench.js (same
          family, same rules) and BEFORE zone-a-corridor.js, which calls it. -->
-    <script src="js/props.js?v=20261130-0539"></script>
+    <script src="js/props.js?v=20261130-0546"></script>
     <!-- Local tinted-terrazzo floor patches (per-room/-hallway colourways over
          the shared global floor). AFTER bench.js: reuses makeTerrazzoTexture.
          Used by Zone C (dark) and Zone B (soft coral). See js/tinted-floor.js. -->
-    <script src="js/tinted-floor.js?v=20261130-0539"></script>
+    <script src="js/tinted-floor.js?v=20261130-0546"></script>
     <!-- Zone titles + wall texts (single source, UTF-8) and the info
          terminals that display them. AFTER terminal-kit.js (shared
          furniture). -->
-    <script src="js/zone-texts.js?v=20261130-0539"></script>
-    <script src="js/info-terminal.js?v=20261130-0539"></script>
+    <script src="js/zone-texts.js?v=20261130-0546"></script>
+    <script src="js/info-terminal.js?v=20261130-0546"></script>
     <!-- Swappable environment layer: presets + environment-manager. Loaded
          before <a-scene> parses so the component is registered in time. -->
-    <script src="js/environment.js?v=20261130-0539"></script>
+    <script src="js/environment.js?v=20261130-0546"></script>
     <!-- Floorplan: the white-walled rooms + open hallways the zones sit in.
          Independent of the environment layer (it is architecture, not
          atmosphere) and of the zones — it reads nothing from either. -->
-    <script src="js/floorplan.js?v=20261130-0539"></script>
+    <script src="js/floorplan.js?v=20261130-0546"></script>
     <!-- Rig collision: constrains smooth locomotion to the walkable floor
          (rooms + corridors), reading the floorplan's OWN config as the single
          source of truth. AFTER floorplan.js so the config is defined; it also
          re-reads on the floorplan's `floorplanbuilt` event. See
          js/rig-collision.js. -->
-    <script src="js/rig-collision.js?v=20261130-0539"></script>
+    <script src="js/rig-collision.js?v=20261130-0546"></script>
     <!-- Zone B park: the concrete square, lawn, kerb, sky, skyline, trees and
          benches the lottery now stands in, plus window.ParkConfig (the square,
          live, for anything placed on it). AFTER bench.js (the benches are
          terrazzo-bench instances) and rig-collision.js (RigRegions — the square
          registers its walkable ground there), BEFORE zone-b-teleport.js, whose
          Terminal A reads the square's centre from ParkConfig. -->
-    <script src="js/zone-b-park.js?v=20261130-0539"></script>
+    <script src="js/zone-b-park.js?v=20261130-0546"></script>
     <!-- The park's two field recordings. AFTER zone-b-park.js (it reads the
          square and the lawn from ParkConfig) and after js/audio.js, whose
          AudioKit owns the page's one AudioListener — this does not make a
          second. See the header of js/zone-b-audio.js. -->
-    <script src="js/zone-b-audio.js?v=20261130-0539"></script>
+    <script src="js/zone-b-audio.js?v=20261130-0546"></script>
     <!-- Zone B teleport terminals (square <-> floor map). Moved down here from
          beside zone-b-map.js so it loads after the park; it still comes after
          zone-b-map.js and transition.js (it reads their live config and
          triggers the camera's glitch), and before zone-a-corridor.js, which
          reuses its teleport-terminal. -->
-    <script src="js/zone-b-teleport.js?v=20261130-0539"></script>
+    <script src="js/zone-b-teleport.js?v=20261130-0546"></script>
     <!-- Zone A V2: the chung cư corridor sub-space (the nine images' new home,
          parked 400 m out) and the booth pair that teleports you in and out.
          LAST of the scene scripts, because it needs all of these registered
@@ -110,29 +113,30 @@
          (it shares the AudioListener that file's cinema first needed, now
          owned by AudioKit in js/audio.js) and BEFORE zone-a-corridor.js,
          whose teleport starts and stops it from inside the arrival click. -->
-    <script src="js/corridor-audio.js?v=20261130-0539"></script>
-    <script src="js/zone-a-corridor.js?v=20261130-0539"></script>
+    <script src="js/corridor-audio.js?v=20261130-0546"></script>
+    <script src="js/zone-a-corridor.js?v=20261130-0546"></script>
     <!-- Guide avatar: the artist as a video cut-out on the floor (stacked
          colour/matte MP4 through one shader). Standalone. See
          js/guide-avatar.js. -->
-    <script src="js/guide-avatar.js?v=20261130-0539"></script>
+    <script src="js/guide-avatar.js?v=20261130-0546"></script>
     <!-- Freestanding video screen (the lottery animation on the park square),
          streamed, playing only while you are near. See js/video-screen.js. -->
-    <script src="js/video-screen.js?v=20261130-0539"></script>
+    <script src="js/video-screen.js?v=20261130-0546"></script>
 
     <!-- Desktop focus-overlay styles. -->
-    <link rel="stylesheet" href="css/focus.css?v=20261130-0539" />
+    <link rel="stylesheet" href="css/focus.css?v=20261130-0546" />
     <!-- Zone B web focus overlay styles (blurred overlay, Helvetica). -->
-    <link rel="stylesheet" href="css/zone-b-focus.css?v=20261130-0539" />
+    <link rel="stylesheet" href="css/zone-b-focus.css?v=20261130-0546" />
     <!-- Info-terminal web focus overlay styles (same blurred grammar). -->
-    <link rel="stylesheet" href="css/info-focus.css?v=20261130-0539" />
+    <link rel="stylesheet" href="css/info-focus.css?v=20261130-0546" />
 
-    <!-- Loading splash: full-viewport exhibition title card, visible from the
+    <!-- Start screen: full-viewport exhibition title card, visible from the
          very first paint (plain HTML/CSS — no framework, no webfont: system
-         Roboto/Helvetica stack only). Dismissed by the small script at the end
-         of <body> when the A-Frame scene fires `loaded`: a 1 s opacity fade
-         (this transition), then display:none. pointer-events dies with the
-         fade's start so the Enter VR button is clickable immediately. -->
+         Roboto/Helvetica stack only), with the controls and the entry
+         buttons. It is a GATE: it stays until the visitor clicks "Enter
+         exhibition" or "Enter in VR" (enabled once the scene has loaded),
+         then fades over 1 s (this transition) and goes display:none. The "?"
+         button reopens it in help mode. Script at the end of <body>. -->
     <style>
       #title-splash {
         position: fixed;
@@ -141,7 +145,7 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
+        overflow-y: auto; /* small screens: scroll, never clip */
         background: #0a0a0a;
         color: #f4f4f4;
         font-family: Roboto, Helvetica, Arial, sans-serif;
@@ -153,6 +157,16 @@
       #title-splash.dismissed {
         opacity: 0;
         pointer-events: none; /* Enter VR reachable as soon as the fade starts */
+      }
+      /* margin:auto centres the content when it fits and lets it scroll from
+         the top when it does not (justify-content:center would clip it). */
+      #title-splash .splash-inner {
+        margin: auto 0;
+        padding: 2.5rem 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
       }
       #title-splash h1 {
         margin: 0;
@@ -186,7 +200,7 @@
       }
       /* Minimal loading indicator: one small pulsing dot (no spinner). */
       #title-splash .loading-dot {
-        margin-top: 3rem;
+        margin: 0 auto 1.6rem;
         width: 7px;
         height: 7px;
         border-radius: 50%;
@@ -197,6 +211,91 @@
         0%, 100% { opacity: 0.15; }
         50% { opacity: 1; }
       }
+      #title-splash.ready .loading-dot { display: none; }
+      /* Controls block (filled from ZoneTexts.controls by the gate script). */
+      #splash-controls {
+        margin: 2.4em 0 0;
+        width: 100%;
+        max-width: 34em;
+        text-align: left;
+        font-size: clamp(0.9rem, 2.3vw, 1.05rem);
+        line-height: 1.5;
+        color: #c9c9c9;
+      }
+      #splash-controls h2 {
+        margin: 1.6em 0 0.5em;
+        font-size: 0.78em;
+        font-weight: 600;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #ffc400;
+      }
+      #splash-controls h2:first-child { margin-top: 0; }
+      #splash-controls ul { margin: 0; padding: 0; list-style: none; }
+      #splash-controls li { margin: 0.3em 0; }
+      #splash-controls li b { color: #f4f4f4; font-weight: 600; }
+      #splash-controls .shared,
+      #splash-controls .phone {
+        margin: 1.4em 0 0;
+        padding-top: 1.1em;
+        border-top: 1px solid #2a2a2a;
+        color: #969696;
+      }
+      #splash-controls .phone {
+        margin: 0;
+        padding-top: 0;
+        border-top: 0;
+        color: #c9c9c9;
+        text-align: center;
+      }
+      /* Entry buttons. */
+      #title-splash .splash-buttons {
+        margin-top: 2.4em;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      #title-splash .splash-buttons .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.8rem;
+        justify-content: center;
+      }
+      #title-splash button {
+        font: 600 1rem Roboto, Helvetica, Arial, sans-serif;
+        letter-spacing: 0.02em;
+        padding: 0.85em 1.8em;
+        border-radius: 999px;
+        border: 1px solid #f4f4f4;
+        background: transparent;
+        color: #f4f4f4;
+        cursor: pointer;
+        transition: opacity 0.3s ease, background 0.2s ease;
+      }
+      #title-splash button.primary { background: #f4f4f4; color: #0a0a0a; }
+      #title-splash button:hover:not(:disabled) { background: #ffffff; color: #0a0a0a; }
+      #title-splash button:disabled { opacity: 0.3; cursor: default; }
+      #title-splash button[hidden] { display: none; }
+      /* The "?" help button: bottom-left, once the visitor is in. Stacks
+         BELOW the focus overlays (z-index 10) and is hidden while any of
+         them is open. */
+      #help-button {
+        position: fixed;
+        left: 16px;
+        bottom: 16px;
+        z-index: 5;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid rgba(244, 244, 244, 0.6);
+        background: rgba(10, 10, 10, 0.7);
+        color: #f4f4f4;
+        font: 600 1.25rem Roboto, Helvetica, Arial, sans-serif;
+        cursor: pointer;
+      }
+      #help-button:hover { background: rgba(10, 10, 10, 0.92); }
+      #help-button[hidden] { display: none; }
     </style>
 
     <!-- Dev-only environment HUD. Plain 2D overlay, hidden by default; the
@@ -219,9 +318,11 @@
     </style>
   </head>
   <body>
-    <!-- Loading splash (styles in <head>): the exhibition title card shown
-         while A-Frame boots. First in <body> so it paints before the canvas. -->
+    <!-- Start screen (styles in <head>): the exhibition title card, the
+         controls and the entry buttons. First in <body> so it paints before
+         the canvas. -->
     <div id="title-splash">
+      <div class="splash-inner">
       <h1>New Topographies of Memory and&nbsp;Chance</h1>
       <p class="subtitle">
         Expanded Photography, Algorithms, and Transnational Belonging
@@ -230,9 +331,20 @@
       <p class="byline">a virtual exhibition by Christian Berg</p>
       <!-- Which build this is (tools/stamp-build.py writes it), so a headset
            showing an old cached copy is obvious at a glance. -->
-      <p class="build" id="build-stamp">build 20261130-0539</p>
-      <div class="loading-dot" aria-hidden="true"></div>
+      <p class="build" id="build-stamp">build 20261130-0546</p>
+      <div id="splash-controls"></div>
+      <div class="splash-buttons">
+        <div class="loading-dot" aria-hidden="true"></div>
+        <div class="row">
+          <button id="splash-enter" class="primary" type="button" disabled>Enter exhibition</button>
+          <button id="splash-enter-vr" type="button" disabled hidden>Enter in VR</button>
+          <button id="splash-back" class="primary" type="button" hidden>Back to exhibition</button>
+        </div>
+      </div>
+      </div>
     </div>
+    <!-- Reopens the start screen as help (see the gate script at the end). -->
+    <button id="help-button" type="button" aria-label="Controls" title="Controls" hidden>?</button>
 
     <!-- <a-scene> is a NEUTRAL host: it sets no background, fog, or lighting
          itself. defaultLightsEnabled:false stops A-Frame injecting its default
@@ -699,17 +811,26 @@
       ></a-entity>
 
       <!-- ============================================================
-           EXHIBITION TITLE — the in-scene counterpart of the loading splash:
+           EXHIBITION TITLE — the in-scene counterpart of the start screen:
            the same three lines floating ~3.5 m in front of spawn at eye
-           height, facing spawn, WORLD-FIXED, standing clear in the foyer
-           (nothing else is within ~5 m of it). Activates when the scene loads
-           (in sync with the splash fade) and dissolves on the first
-           exploration input — or after holdDuration on its own. One-shot;
-           zero per-frame cost once gone. Tunables: holdDuration /
+           height, facing spawn, WORLD-FIXED, standing clear in the foyer.
+           Activates when the visitor leaves the start screen
+           (`exhibitionstart`) and dissolves once they have walked
+           moveThreshold (1 m) — never on a timer by default. One-shot; zero
+           per-frame cost once gone. Tunables: holdDuration (0 = never) /
            fadeDuration / gracePeriod / moveThreshold / offset / textScale
            (see js/title.js).
            ============================================================ -->
       <a-entity id="exhibition-title" exhibition-title></a-entity>
+      <!-- CONTROLS SIGN — permanent, world-fixed, to the RIGHT of the title
+           card (centre x 3.1, z -3.1, 1.5 m up), turned -45° to face spawn.
+           A 2 m wide opaque panel: VR text + controller diagram in VR, the
+           computer text otherwise (redrawn on enter-vr/exit-vr only).
+           Clearances: ~0.5 m from the title card's right edge, ~1.1 m from
+           the foyer's -z wall, ~1.1 m from its +x wall, ~1.4 m right of the
+           doorway (x -0.95..0.95), across the foyer from the guide.
+           Tunables: offset / rotationY / scale (see js/controls-sign.js). -->
+      <a-entity id="controls-sign" controls-sign></a-entity>
 
       <!-- ============================================================
            ZONE A — "All the Places I Have Lived". The room is now EMPTY.
@@ -1970,27 +2091,150 @@
 
     <!-- Focus-view controllers, at END of <body> so the DOM/scene exist.
          focus-click in components.js routes to whichever is appropriate. -->
-    <script src="js/focus-desktop.js?v=20261130-0539"></script>
-    <script src="js/focus-vr.js?v=20261130-0539"></script>
+    <script src="js/focus-desktop.js?v=20261130-0546"></script>
+    <script src="js/focus-vr.js?v=20261130-0546"></script>
 
-    <!-- Splash dismissal: fade the title card out (1 s CSS transition) when
-         the scene finishes loading, then remove it from the layout entirely.
-         Inline because it's three lines of glue owned by the splash markup. -->
+    <!-- Start-screen gate. While the scene loads the buttons are disabled
+         and the dot pulses; on `loaded` the dot goes and the buttons wake.
+         "Enter exhibition" / "Enter in VR" (shown only where immersive-vr is
+         supported) unlock audio inside the click, fade the screen out, and
+         fire `exhibitionstart` on the scene ONCE (js/title.js waits for it).
+         The "?" button reopens the same screen as help: same controls, one
+         "Back to exhibition" button (or Esc), no second `exhibitionstart`.
+         The controls text comes from ZoneTexts.controls (js/zone-texts.js),
+         the same source as the in-scene sign. -->
     <script>
       (function () {
         var splash = document.getElementById("title-splash");
         var scene = document.querySelector("a-scene");
         if (!splash || !scene) return;
-        function dismiss() {
-          scene.removeEventListener("loaded", dismiss);
+        var controls = document.getElementById("splash-controls");
+        var enterBtn = document.getElementById("splash-enter");
+        var vrBtn = document.getElementById("splash-enter-vr");
+        var backBtn = document.getElementById("splash-back");
+        var helpBtn = document.getElementById("help-button");
+        var T = window.ZoneTexts.controls;
+        var dev = AFRAME.utils.device;
+        var started = false;
+        var open = true;
+        var hideTimer = 0;
+
+        // ---- controls block, by device ----
+        function esc(t) {
+          var d = document.createElement("div");
+          d.textContent = t;
+          return d.innerHTML;
+        }
+        function block(b) {
+          return (
+            "<h2>" + esc(b.heading) + "</h2><ul>" +
+            b.lines.map(function (l) {
+              return "<li><b>" + esc(l[0]) + ":</b> " + esc(l[1]) + "</li>";
+            }).join("") +
+            "</ul>"
+          );
+        }
+        function renderControls(vrOK) {
+          var html;
+          if (dev.isMobileVR()) {
+            html = block(T.vr) + '<p class="shared">' + esc(T.shared) + "</p>";
+          } else if (dev.isMobile() && !vrOK) {
+            html = '<p class="phone">' + esc(T.phone) + "</p>";
+          } else {
+            html = block(T.computer) + (vrOK ? block(T.vr) : "") +
+              '<p class="shared">' + esc(T.shared) + "</p>";
+          }
+          controls.innerHTML = html;
+        }
+        renderControls(false);
+        var xr = navigator.xr;
+        if (xr && xr.isSessionSupported) {
+          xr.isSessionSupported("immersive-vr").then(function (ok) {
+            if (!ok) return;
+            renderControls(true);
+            vrBtn.hidden = started; // never offered in help mode
+          }).catch(function () {});
+        }
+
+        // ---- loading -> ready ----
+        function ready() {
+          splash.classList.add("ready");
+          enterBtn.disabled = false;
+          vrBtn.disabled = false;
+        }
+        if (scene.hasLoaded) ready();
+        else scene.addEventListener("loaded", ready, { once: true });
+
+        // ---- open / close ----
+        function close() {
+          open = false;
           splash.classList.add("dismissed"); // starts the fade; clicks pass through
-          setTimeout(function () {
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(function () {
             splash.style.display = "none";
           }, 1100); // just past the 1 s transition
+          updateHelp();
         }
-        // `loaded` may already have fired (cached assets, fast device).
-        if (scene.hasLoaded) dismiss();
-        else scene.addEventListener("loaded", dismiss);
+        function openHelp() {
+          clearTimeout(hideTimer);
+          open = true;
+          enterBtn.hidden = true;
+          vrBtn.hidden = true;
+          backBtn.hidden = false;
+          splash.scrollTop = 0;
+          splash.style.display = "";
+          void splash.offsetWidth; // so removing the class fades it back in
+          splash.classList.remove("dismissed");
+          updateHelp();
+          backBtn.focus();
+        }
+
+        function start(vr) {
+          if (started) return;
+          if (vr) {
+            var p = scene.enterVR(); // inside the click: the gesture it needs
+            if (p && p.catch) p.catch(function () {});
+          }
+          if (window.AudioKit) window.AudioKit.resume();
+          started = true;
+          close();
+          scene.exhibitionStarted = true; // for anything that inits later
+          scene.emit("exhibitionstart");
+        }
+        enterBtn.addEventListener("click", function () {
+          enterBtn.blur();
+          start(false);
+        });
+        vrBtn.addEventListener("click", function () {
+          vrBtn.blur();
+          start(true);
+        });
+        backBtn.addEventListener("click", function () {
+          backBtn.blur();
+          close();
+        });
+        helpBtn.addEventListener("click", function () {
+          helpBtn.blur();
+          openHelp();
+        });
+        window.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && started && open) close();
+        });
+
+        // ---- the "?" button: only once in, and never over a focus view ----
+        var overlays = ["focus-overlay", "zoneb-focus", "info-focus"]
+          .map(function (id) { return document.getElementById(id); })
+          .filter(Boolean);
+        function updateHelp() {
+          var focusOpen = overlays.some(function (o) {
+            return o.classList.contains("visible");
+          });
+          helpBtn.hidden = !started || open || focusOpen;
+        }
+        var mo = new MutationObserver(updateHelp);
+        overlays.forEach(function (o) {
+          mo.observe(o, { attributes: true, attributeFilter: ["class"] });
+        });
       })();
     </script>
   </body>

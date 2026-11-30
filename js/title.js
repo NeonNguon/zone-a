@@ -5,17 +5,18 @@
 // (not camera-locked): it hangs in the space and you can walk past it.
 //
 // Lifecycle (one-shot per session):
-//  - Becomes active when the scene fires `loaded` — the same moment the DOM
-//    splash starts its fade, so the two hand over seamlessly.
-//  - Arms a dissolve timer (holdDuration). After a short gracePeriod,
-//    MOVEMENT — and only movement — starts the dissolve early: WASD/arrow
-//    keydown, joystick axis input, or the camera's world position drifting
-//    past moveThreshold HORIZONTALLY (covers stick locomotion and physical
-//    walking; y is ignored so head height/sway doesn't count). Clicks,
-//    touches and controller triggers deliberately do NOT dissolve it, and
-//    the walking baseline re-captures on enter-vr/exit-vr — the headset
-//    pose replacing the desktop camera position is a reference switch, not
-//    a step.
+//  - Becomes active when the start screen fires `exhibitionstart` on the
+//    scene (the visitor clicked "Enter exhibition" / "Enter in VR") — so the
+//    grace period and the walking baseline start when the visitor actually
+//    enters, not while they are still reading the start screen.
+//  - After a short gracePeriod, WALKING — and only walking — dissolves it:
+//    the camera's world position drifting past moveThreshold HORIZONTALLY
+//    (covers keys, stick locomotion and physical walking; y is ignored so
+//    head height/sway doesn't count). Looking around, clicks, touches and
+//    controller triggers do NOT dissolve it, and the walking baseline
+//    re-captures on enter-vr/exit-vr — the headset pose replacing the
+//    desktop camera position is a reference switch, not a step.
+//  - holdDuration > 0 adds a timed dissolve; 0 (the default) means never.
 //  - Dissolve: opacity 1 -> 0 on all three lines over fadeDuration, then the
 //    root goes visible:false, every listener is removed, and the tick
 //    self-deregisters from the scene loop (A-Frame's play() wrapper re-adds
@@ -23,10 +24,10 @@
 //    — zero per-frame cost once the title is gone.
 //
 // TUNABLES (same pattern as the zone roots — adjust live, no code edits):
-//   holdDuration (s)  — time until the title dissolves on its own.
+//   holdDuration (s)  — time until the title dissolves on its own; 0 = never.
 //   fadeDuration (s)  — dissolve length.
-//   gracePeriod (s)   — input is ignored this long after activation.
-//   moveThreshold (m) — camera world-position delta that counts as walking.
+//   gracePeriod (s)   — walking is ignored this long after activation.
+//   moveThreshold (m) — horizontal camera drift that counts as walking.
 //   offset (vec3)     — the card's world position.
 //   textScale         — uniform scale of the whole card.
 //   backingOpacity    — the dark card behind the text (0 disables): white
@@ -36,10 +37,10 @@
 // ================================================================
 AFRAME.registerComponent("exhibition-title", {
   schema: {
-    holdDuration: { type: "number", default: 30 },
+    holdDuration: { type: "number", default: 0 },
     fadeDuration: { type: "number", default: 2.5 },
     gracePeriod: { type: "number", default: 1 },
-    moveThreshold: { type: "number", default: 0.15 },
+    moveThreshold: { type: "number", default: 1.0 },
     offset: { type: "vec3", default: { x: 0, y: 1.7, z: -3.5 } },
     textScale: { type: "number", default: 1 },
     backingOpacity: { type: "number", default: 0.72 },
@@ -77,7 +78,6 @@ AFRAME.registerComponent("exhibition-title", {
     this.phase = 0;
     this.elapsed = 0; // ms since activation (accumulated in tick)
     this.fadeElapsed = 0; // ms since the dissolve started
-    this.pendingInput = false; // set by handlers, consumed by tick
     this.startPos = new THREE.Vector3(); // camera world pos at activation
     this.worldPos = new THREE.Vector3(); // scratch
     this.cameraEl = document.getElementById("camera");
@@ -134,22 +134,6 @@ AFRAME.registerComponent("exhibition-title", {
       return t;
     });
 
-    // Every dissolve trigger routes through ONE handler that raises a flag
-    // for the tick to consume. The grace period is judged HERE, at event
-    // time, on the wall clock: a long frame right after load must not let an
-    // in-grace input survive until a tick that lands past the boundary.
-    this.onInput = () => {
-      if (performance.now() - this.wallStart < this.data.gracePeriod * 1000) return;
-      this.pendingInput = true;
-    };
-    this.onKey = (e) => {
-      if (/^([wasdWASD]|Arrow(Up|Down|Left|Right))$/.test(e.key)) this.onInput();
-    };
-    this.onStick = (e) => {
-      const x = (e.detail && e.detail.x) || 0;
-      const y = (e.detail && e.detail.y) || 0;
-      if (Math.abs(x) > 0.2 || Math.abs(y) > 0.2) this.onInput();
-    };
     // Entering/leaving VR swaps the camera between the desktop position and
     // the real headset pose — a reference-frame jump, not walking. The first
     // real pose lands a few frames AFTER the enter-vr event, so instead of a
@@ -160,10 +144,14 @@ AFRAME.registerComponent("exhibition-title", {
       this.rebaselineUntil = performance.now() + 600;
     };
 
-    // Activate in sync with the splash fade (both key off scene `loaded`).
+    // Activate when the visitor leaves the start screen (index.html fires
+    // `exhibitionstart` once, and marks the scene in case it already did).
     this.activate = this.activate.bind(this);
-    if (this.el.sceneEl.hasLoaded) this.activate();
-    else this.el.sceneEl.addEventListener("loaded", this.activate, { once: true });
+    if (this.el.sceneEl.exhibitionStarted) this.activate();
+    else
+      this.el.sceneEl.addEventListener("exhibitionstart", this.activate, {
+        once: true,
+      });
   },
 
   update: function () {
@@ -180,26 +168,17 @@ AFRAME.registerComponent("exhibition-title", {
     if (this.phase !== 0) return;
     this.phase = 1;
     this.elapsed = 0;
-    this.wallStart = performance.now(); // grace-period reference (event time)
     if (this.cameraEl) {
       this.cameraEl.object3D.getWorldPosition(this.startPos);
     }
-    // Movement inputs only (attached just for the title's short life):
-    // keys + joysticks here, walking via the tick's drift check. No click /
-    // touch / trigger listeners — pointing and grabbing must not dismiss it.
-    window.addEventListener("keydown", this.onKey);
-    this.hands = ["rightHand", "leftHand"]
-      .map((id) => document.getElementById(id))
-      .filter(Boolean);
-    this.hands.forEach((h) => {
-      h.addEventListener("thumbstickmoved", this.onStick);
-    });
+    // Walking is judged by the tick's drift check alone; these only keep
+    // the baseline honest across VR transitions.
     this.el.sceneEl.addEventListener("enter-vr", this.onXRChange);
     this.el.sceneEl.addEventListener("exit-vr", this.onXRChange);
   },
 
   tick: function (time, dt) {
-    if (this.phase === 0) return; // scene still loading
+    if (this.phase === 0) return; // visitor still on the start screen
     if (this.phase === 3) {
       // Done: deregister so hidden-title frames pay NOTHING (a scene
       // pause/play re-adds ticking components, hence re-remove here).
@@ -210,10 +189,6 @@ AFRAME.registerComponent("exhibition-title", {
     if (this.phase === 1) {
       this.elapsed += dt;
       const pastGrace = this.elapsed >= this.data.gracePeriod * 1000;
-      // The flag is only ever raised past the grace period (checked at event
-      // time in onInput), so it can be consumed as-is.
-      const input = this.pendingInput;
-      this.pendingInput = false;
       // Camera world-position drift = stick locomotion or physical walking.
       // HORIZONTAL only: standing head sway / height change must not count.
       // Inside the post-XR-transition window the baseline follows the camera
@@ -230,14 +205,11 @@ AFRAME.registerComponent("exhibition-title", {
             dx * dx + dz * dz > this.data.moveThreshold * this.data.moveThreshold;
         }
       }
-      if (
-        this.elapsed >= this.data.holdDuration * 1000 ||
-        input ||
-        (pastGrace && moved)
-      ) {
+      const hold = this.data.holdDuration;
+      if ((hold > 0 && this.elapsed >= hold * 1000) || (pastGrace && moved)) {
         this.phase = 2;
         this.fadeElapsed = 0;
-        this.removeListeners(); // input has done its job
+        this.removeListeners(); // walking has done its job
       }
       return;
     }
@@ -259,17 +231,12 @@ AFRAME.registerComponent("exhibition-title", {
   },
 
   removeListeners: function () {
-    window.removeEventListener("keydown", this.onKey);
-    (this.hands || []).forEach((h) => {
-      h.removeEventListener("thumbstickmoved", this.onStick);
-    });
-    this.hands = [];
     this.el.sceneEl.removeEventListener("enter-vr", this.onXRChange);
     this.el.sceneEl.removeEventListener("exit-vr", this.onXRChange);
   },
 
   remove: function () {
-    this.el.sceneEl.removeEventListener("loaded", this.activate);
+    this.el.sceneEl.removeEventListener("exhibitionstart", this.activate);
     this.removeListeners();
     this.el.sceneEl.removeBehavior(this);
   },

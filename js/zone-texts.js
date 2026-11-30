@@ -27,4 +27,37 @@ window.ZoneTexts = {
     text:
       "This triptych shows the different artifacts that led to the creation of Ticket 485496 of The Lottery of Forgotten Dreams.",
   },
+  // How to get around — read by the start screen (index.html) AND the
+  // in-scene controls sign (js/controls-sign.js), so the wording exists once.
+  // Each line is [label, text]; both render "label: text".
+  controls: {
+    computer: {
+      heading: "Computer",
+      lines: [
+        ["Walk", "W A S D or arrow keys"],
+        ["Look around", "hold the mouse button and drag"],
+        ["Interact", "click on pictures, screens, benches and the guide"],
+        ["Close a picture", "Esc, or click outside it"],
+      ],
+    },
+    vr: {
+      heading: "VR headset",
+      lines: [
+        ["Walk", "left stick"],
+        [
+          "Turn",
+          "right stick (press the stick to switch between stepped and smooth turning)",
+        ],
+        ["Interact", "point the beam and pull the trigger"],
+        [
+          "Close a picture",
+          "point at the empty space around it and pull the trigger",
+        ],
+      ],
+    },
+    shared:
+      "Start by talking to the guide beside the doorway. Yellow terminals take you to other spaces. You can sit on benches; move to stand up.",
+    phone:
+      "This exhibition is made for a computer or a VR headset. On a phone you can look around but not walk.",
+  },
 };
