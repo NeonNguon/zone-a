@@ -27,8 +27,8 @@
 // While a focus view is open in VR, the panel drops further
 // (vrDropFocus), clear of the view's own buttons. On a raised stop (a
 // stand's height, over the map) or one with `vrPrompt: "side"`, it stands
-// to the LEFT instead (vrSideAngle), near eye level, so the view below is
-// clear. On stops whose action uses the trigger for clicks in the scene
+// to the LEFT instead (vrSideAngle), a little ABOVE eye level and tilted
+// down to face the eyes, so the view below is clear. On stops whose action uses the trigger for clicks in the scene
 // (spheres, teleport) it adds a third button, "Next ›".
 //
 // When the stop's action has finished, the Next button (or the VR continue
@@ -40,7 +40,7 @@
 //   vrDropFocus  0.95  ...while a focus view is open
 //   vrSideAngle  40    side placement: degrees to the left
 //   vrSideDistance 1.3 ...metres from the eyes
-//   vrSideDrop   0.15  ...metres below eye level
+//   vrSideDrop   -0.3  ...metres below eye level (negative: above)
 //   messageMs    4500  how long "You can now explore freely." stays
 // ================================================================
 (function () {
@@ -51,7 +51,7 @@
     vrDropFocus: 0.95,
     vrSideAngle: 40,
     vrSideDistance: 1.3,
-    vrSideDrop: 0.15,
+    vrSideDrop: -0.3, // negative: ABOVE eye level
     messageMs: 4500,
   });
 
@@ -389,7 +389,7 @@
       _cam.y - drop,
       _cam.z - Math.cos(yaw) * d
     );
-    const tilt = -Math.atan2(drop, d); // face up toward the eyes
+    const tilt = -Math.atan2(drop, d); // face the eyes (up from below, down from above)
     const worldQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, yaw, 0, "YXZ"));
     const local = rig.object3D.worldToLocal(world);
     rig.object3D.getWorldQuaternion(_q);

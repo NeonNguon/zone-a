@@ -356,16 +356,6 @@ window.TourScript = [
     action: { type: "spheres", target: "#zone-b-map-board" },
   },
   {
-    id: "map-exit",
-    section: "The Lottery of Forgotten Dreams",
-    space: "map",
-    label: "Back to the park",
-    // In front of the EXIT terminal behind the arrival spot; the visitor
-    // clicks it and is back beside the statement in the park.
-    stand: { target: "#terminal-b", front: 1.6 },
-    action: { type: "teleport", target: "#terminal-b" },
-  },
-  {
     id: "onwards",
     section: "The Lottery of Forgotten Dreams",
     space: "main",
