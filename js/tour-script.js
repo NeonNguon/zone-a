@@ -39,8 +39,9 @@
 //       a raw spot (x y z) and a facing (0 looks north, -90 east, 90 west,
 //       180 south). Only when nothing else fits.
 //   Either target form may add  look: "#other"  to face another object
-//   instead, and any form  height: 2.5  to lift the visitor that many
-//   metres onto a small platform at that stop (an overview). If a stand is not on walkable floor, the browser console says
+//   instead, any form  turn: 8  to look that many degrees further left
+//   (negative: right), and any form  height: 2.5  to lift the visitor that
+//   many metres onto a small platform at that stop (an overview). If a stand is not on walkable floor, the browser console says
 //   so with the stop's id.
 //
 // WHAT HAPPENS — action types:
@@ -418,9 +419,10 @@ window.TourScript = [
     section: "The end",
     space: "main",
     label: "The end",
-    // Back where the exhibition started (the same spot and facing as the
-    // first stop), with the End terminal ahead to the left, by the guide.
-    stand: { target: "#exhibition-title", front: 3.5 },
+    // In the foyer, a step back from the start, the End terminal just right
+    // of centre and the guide beside it (framed from the artist's own
+    // headset view): 4.1 m from the terminal, looking 8 degrees left of it.
+    stand: { target: "#end-terminal", distance: 4.1, bearing: 155, turn: 8 },
     // No more pink arrows on the foyer floor from here on.
     clearArrows: true,
     action: { type: "none" },

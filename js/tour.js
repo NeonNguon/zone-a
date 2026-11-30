@@ -229,6 +229,9 @@
       }
       out.face = TeleportRig.yawToward(out.pos, look);
     }
+    // `turn`: look that many degrees further LEFT (negative: right) than the
+    // stand's own facing, e.g. to frame two things rather than centre one.
+    if (s.turn) out.face += Number(s.turn);
     if (!quiet) {
       const sp = Tour.spaces[stop.space || "main"];
       if (sp && sp.walkable && !sp.walkable(out.pos.x, out.pos.z)) {
