@@ -47,6 +47,25 @@
     return c || null;
   }
 
+  // Close a wall / map view once it is idle. Their web overlays fly in and
+  // out for 0.4 s (`busy`), and a dismiss mid-flight is ignored by the
+  // component; this waits the flight out. Returns a cancel function.
+  function dismissWhenIdle(c, then) {
+    let timer = 0;
+    const step = function () {
+      if (c.busy) {
+        timer = setTimeout(step, 50);
+        return;
+      }
+      c.dismiss();
+      if (then) then();
+    };
+    step();
+    return function () {
+      clearTimeout(timer);
+    };
+  }
+
   // ---- guide ---------------------------------------------------------------
   // His arrows for this line, if any are on the floor now (the prompt's
   // "Follow the arrows" line).
@@ -220,7 +239,7 @@
       return true;
     },
     stop: function () {
-      if (this.wf) this.wf.dismiss();
+      if (this.wf) dismissWhenIdle(this.wf);
       this.wf = null;
     },
   };
@@ -291,11 +310,13 @@
       mf.open(this.picks[this.i]);
       if (this.i >= this.picks.length - 1) onFinished();
     },
-    // The web reveal flies back for 0.4 s before the overlay is free again;
-    // open the next one once it is.
+    // Close the one showing and open the next: the web reveal flies in and
+    // back for 0.4 s each way (`busy`), so each step waits for the overlay
+    // to be idle — and free — first.
     openWhenFree: function (t) {
       const mf = this.mf;
       if (!mf) return;
+      if (mf.focused && !mf.busy) mf.dismiss();
       if (mf.focused || mf.busy) {
         this.timer = setTimeout(() => this.openWhenFree(t), 50);
         return;
@@ -306,10 +327,9 @@
     next: function () {
       const mf = this.mf;
       if (!mf || !this.picks) return false;
-      if (this.timer) return true; // still swapping
+      if (this.timer) return true; // still swapping: this press is spent
       if (this.i >= this.picks.length - 1) return false;
       this.i++;
-      mf.dismiss();
       this.openWhenFree(this.picks[this.i]);
       if (this.i >= this.picks.length - 1) this.done();
       return true;
@@ -317,7 +337,7 @@
     stop: function () {
       clearTimeout(this.timer);
       this.timer = null;
-      if (this.mf) this.mf.dismiss();
+      if (this.mf) dismissWhenIdle(this.mf);
       this.mf = null;
     },
   };
