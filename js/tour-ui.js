@@ -3,7 +3,9 @@
 //
 // ON A SCREEN (desktop / phone): a DOM panel at the bottom centre, above the
 // focus overlays (css/tour.css): section and progress ("7 / 27"), the stop's
-// label, a large Next button, one line under it, and two small buttons,
+// label (on desktop, while no overlay is open, "Use the mouse to look
+// around" under it), a large Next button, one line under it, and two small
+// buttons,
 // "Skip section" and "Explore freely". Space, Enter and Right Arrow are Next
 // too (desktop shows "or press Space"). Esc / a click outside still close an
 // overlay; the tour stays at the stop until Next.
@@ -51,7 +53,11 @@
     filmVR: "Pull the trigger to start the film",
     filmScreen: "Press Next to start the film",
     loading: "Loading…",
+    look: "Use the mouse to look around",
   };
+  // The desktop focus overlays (js/focus-desktop.js, wall-focus / map-focus,
+  // info-terminal).
+  const OVERLAYS = ["focus-overlay", "zoneb-focus", "info-focus"];
 
   const isPhone = AFRAME.utils.device.isMobile() && !AFRAME.utils.device.isMobileVR();
   let state = null; // the last Tour.state() rendered
@@ -94,7 +100,8 @@
     root.innerHTML =
       '<div class="tp-text"><div class="tp-head"><span class="tp-section"></span>' +
       '<span class="tp-progress"></span></div>' +
-      '<div class="tp-label" aria-live="polite"></div></div>' +
+      '<div class="tp-label" aria-live="polite"></div>' +
+      '<div class="tp-look" hidden>' + TEXT.look + "</div></div>" +
       '<button type="button" class="tp-next">Next</button>' +
       '<div class="tp-line"></div>' +
       '<div class="tp-secondary">' +
@@ -107,6 +114,16 @@
     dom.label = root.querySelector(".tp-label");
     dom.next = root.querySelector(".tp-next");
     dom.line = root.querySelector(".tp-line");
+    dom.look = root.querySelector(".tp-look");
+    // A focus overlay opened or closed (by the tour, or by the visitor with
+    // Esc / a click outside): the look-around hint follows.
+    const mo = new MutationObserver(function () {
+      if (state && state.active) renderDom(state);
+    });
+    OVERLAYS.forEach(function (id) {
+      const o = document.getElementById(id);
+      if (o) mo.observe(o, { attributes: true, attributeFilter: ["class"] });
+    });
     const press = (fn) => (e) => {
       e.currentTarget.blur(); // so Space / Enter go to the tour, not the button
       fn();
@@ -134,7 +151,17 @@
     dom.line.classList.toggle("special", line.special);
     dom.next.setAttribute("aria-disabled", st.traveling ? "true" : "false");
     dom.next.classList.toggle("pulse", !!(st.finished && !st.traveling));
+    // Desktop only, and only while the visitor can look around: arrived,
+    // and no focus overlay open.
+    dom.look.hidden = isPhone || st.traveling || st.loading || overlayOpen();
     fitOverlays();
+  }
+
+  function overlayOpen() {
+    return OVERLAYS.some(function (id) {
+      const o = document.getElementById(id);
+      return !!(o && o.classList.contains("visible"));
+    });
   }
 
   // The focus overlays keep their content clear of the prompt while a tour
