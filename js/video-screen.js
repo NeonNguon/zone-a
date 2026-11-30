@@ -36,7 +36,8 @@
 //               while the visitor is INSIDE it instead (a radius big enough
 //               for the far side of a 40 m square also reaches the foyer)
 //   xrLayer     in the headset, use the compositor layer below (default on)
-//   occluders   selector for what can stand in front of the screen
+//   occluders   no longer read (the layer sits under the scene, so
+//               anything in front of the screen covers it by depth)
 //
 // IN THE HEADSET the picture is NOT a WebGL texture. On the Quest, decoding a
 // video into a WebGL texture contends with the scene's own rendering and drops
@@ -48,18 +49,21 @@
 // WebGL screen meanwhile does no per-frame video work at all — it shows a
 // STILL, captured once from the video.
 //
-// A quad layer has no depth: it is drawn over everything. Zone C only shows
-// its layer while you are inside the cinema. This screen stands in the open,
-// so the layer is shown only while you are IN FRONT of it with a CLEAR VIEW:
-// four times a second, rays from your eyes to the screen's corners are cast
-// against `occluders` (here the lottery wall and the triptych), and anything
-// in the way — or standing behind the screen, or leaving the park — switches
-// the layer off. Then the still on the WebGL screen is what you see, hidden
-// behind the wall properly like any other surface; it is re-captured each time
+// A quad layer has no depth. ON TOP of the scene it covered everything
+// between you and the screen — the guides, the terminals, the focus views.
+// So it goes UNDER the scene instead ("punch-through", Zone C's recipe): the
+// scene's projection layer blends by its own alpha, and while the layer is
+// showing, the screen's surface becomes a WINDOW — it writes fully transparent
+// pixels but keeps its depth. The video shows exactly where the screen itself
+// is visible, and anything standing in front of it (an avatar, a terminal,
+// the lottery wall, a focus panel, your controllers) covers it, from
+// anywhere. The layer is shown while the video plays and you are in front of
+// the screen; otherwise the WebGL screen shows a STILL, re-captured each time
 // the layer goes off, so it is the moment you looked away from.
 //
 // The layer list is shared with Zone C's film layer: this adds and removes
-// only its own quad, never replaces the list. Desktop is unchanged — a
+// only its own quad (at the front of the list = under the scene), never
+// replaces the list. Desktop is unchanged — a
 // desktop GPU does not have the contention, and there are no layers.
 // ================================================================
 
@@ -277,10 +281,23 @@ AFRAME.registerComponent("video-screen", {
         height: h / 2,
       });
       this.layerShown = false;
+      // The scene's projection layer (found by type where the browser exposes
+      // it, else the first, where three puts it) blends by its own alpha, so
+      // the window pixels let the layer underneath through.
+      this._threeLayer =
+        (typeof XRProjectionLayer !== "undefined" &&
+          layers.find((l) => l instanceof XRProjectionLayer)) ||
+        layers[0];
+      try {
+        this._threeBlend = this._threeLayer.blendTextureSourceAlpha;
+        this._threeLayer.blendTextureSourceAlpha = true;
+      } catch (e) {}
       // The WebGL screen stops doing video work: a still instead.
       this.showStill();
       this.nextLayerCheck = 0;
-      console.log("video-screen: " + (this.el.id || "screen") + " on a WebXR compositor quad layer");
+      console.log(
+        "video-screen: " + (this.el.id || "screen") + " on a WebXR quad layer UNDER the scene (punch-through)"
+      );
     } catch (e) {
       console.warn("video-screen: XR layer failed — WebGL texture fallback", e);
       this.layer = null;
@@ -330,8 +347,8 @@ AFRAME.registerComponent("video-screen", {
     );
   },
 
-  // Show the layer only when nothing could be in front of it: playing, in
-  // front of the screen, and a clear line from the eyes to all four corners.
+  // Show the layer while it plays and the visitor is in front of the screen
+  // (anything between them covers the window by depth).
   gateLayer: function () {
     let want = this.near && !this.video.paused && this.isShown();
     const cam = this.el.sceneEl.camera;
@@ -342,26 +359,8 @@ AFRAME.registerComponent("video-screen", {
       this.screen.worldToLocal(this._corner);
       if (this._corner.z < 0.05) want = false;
     }
-    if (want) want = this.clearView();
     if (want) this.addLayer();
     else this.removeLayer();
-  },
-
-  clearView: function () {
-    if (!this.data.occluders) return true;
-    const objs = [];
-    document.querySelectorAll(this.data.occluders).forEach((e) => objs.push(e.object3D));
-    if (!objs.length) return true;
-    for (let i = 0; i < 4; i++) {
-      this._corner.set(i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, 0);
-      this.screen.localToWorld(this._corner);
-      this._dir.copy(this._corner).sub(this._cam);
-      const dist = this._dir.length();
-      this._rc.set(this._cam, this._dir.normalize());
-      this._rc.far = dist - 0.05;
-      if (this._rc.intersectObjects(objs, true).length) return false;
-    }
-    return true;
   },
 
   // Add / remove ONLY this quad in the session's layer list — Zone C's film
@@ -371,9 +370,11 @@ AFRAME.registerComponent("video-screen", {
     const session = this.el.sceneEl.renderer.xr.getSession();
     if (!session) return;
     this.poseLayer();
+    // FIRST in the list = drawn first = under the scene.
     const list = session.renderState.layers.filter((l) => l !== this.layer);
-    session.updateRenderState({ layers: list.concat([this.layer]) });
+    session.updateRenderState({ layers: [this.layer].concat(list) });
     this.layerShown = true;
+    this.punchScreen();
   },
 
   removeLayer: function () {
@@ -385,17 +386,46 @@ AFRAME.registerComponent("video-screen", {
       });
     }
     this.layerShown = false;
+    this.unpunchScreen();
     this.showStill(); // the moment you looked away, on the WebGL screen
+  },
+
+  // The screen's surface as a WINDOW onto the layer under the scene: fully
+  // transparent pixels (no blending: written as they are) with real depth.
+  // The screen's own material is kept aside and put back by unpunchScreen.
+  punchScreen: function () {
+    if (this._screenMatSaved) return;
+    if (!this._holeMat) {
+      this._holeMat = new THREE.ShaderMaterial({
+        vertexShader:
+          "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+        fragmentShader: "void main() { gl_FragColor = vec4(0.0); }",
+        blending: THREE.NoBlending,
+        depthWrite: true,
+      });
+    }
+    this._screenMatSaved = this.screen.material;
+    this.screen.material = this._holeMat;
+  },
+
+  unpunchScreen: function () {
+    if (this._screenMatSaved) this.screen.material = this._screenMatSaved;
+    this._screenMatSaved = null;
   },
 
   destroyLayer: function () {
     if (!this.layer) return;
     try {
       this.removeLayer();
+      if (this._threeLayer && this._threeBlend !== undefined) {
+        this._threeLayer.blendTextureSourceAlpha = this._threeBlend;
+      }
       if (this.layer.destroy) this.layer.destroy();
     } catch (e) {
       /* the session may already be over */
     }
+    this.unpunchScreen();
+    this._threeLayer = null;
     this.layer = null;
     this.layerShown = false;
     // Back to the live WebGL texture (desktop after leaving the headset).
@@ -418,6 +448,7 @@ AFRAME.registerComponent("video-screen", {
     this.frame.geometry.dispose();
     this.legs.forEach((leg) => leg.geometry.dispose());
     this.screenMat.dispose();
+    if (this._holeMat) this._holeMat.dispose();
     this.frameMat.dispose();
     this.texture.dispose();
   },
