@@ -10,8 +10,9 @@
 // js/laser-click-guard.js.) Desktop never touches this:
 // open() does nothing outside vr-mode.
 //
-// Used by js/focus-vr.js (the nine Zone A pictures). Designed so the Zone B
-// wall, the map and the info terminals can move onto it later.
+// Used by every in-headset focus view: js/focus-vr.js (the nine Zone A
+// pictures), wall-focus in js/zone-b.js (the Zone B wall and the triptych),
+// map-focus in js/zone-b-map.js, and js/info-terminal.js.
 //
 // CONFIG — live from the console, applied at the NEXT open:
 //   FocusStage.config.dimOpacity  0.9    how dark the scene goes (0..1)
@@ -46,6 +47,15 @@
 //     layering is by renderOrder ONLY; use FocusStage.ORDER. A nested onTop
 //     call wins over an outer one for its own subtree. restore() puts the
 //     original material values and renderOrder back.
+//   stage.fly(obj, { worldScale, offset?, dur?, onArrive? }) -> flyer
+//     Flies an existing object (its parent stays put) into the anchor at a
+//     uniform world scale, keeps it pinned there (it follows the rig), and
+//     flyer.back(home, dur?, onDone?) returns it to a captured LOCAL
+//     transform { pos, quat, scale }. flyer.stop(); flyer.moving.
+//   FocusStage.ui     canvasPlane / caption / backing / catcher / wrap /
+//                     fitFont / roundRect + PX, FONT, TITLE_PX, SMALL_PX:
+//                     the shared look (canvas text, ~5 cm titles at 1.8 m).
+//   FocusStage.refreshSoon()  nudge the laser target lists after a change.
 //   FocusStage.ORDER  { dim, backing, image, control, text, laser }
 //   FocusStage.CLICK_CLASS  "focus-clickable" — the class the lasers target
 //                           while a stage is open.
@@ -310,6 +320,9 @@
       lock: lock,
       isOpen: true,
       onClose: opts.onClose || null,
+      fly: function (obj, flyOpts) {
+        return makeFlyer(stage, obj, flyOpts || {});
+      },
       getWorldPose: function (pos, quat) {
         if (pos) anchor.object3D.getWorldPosition(pos);
         if (quat) anchor.object3D.getWorldQuaternion(quat);
@@ -341,8 +354,283 @@
 
     current = stage;
     // New focus content needs a raycaster refresh once its meshes exist.
-    requestAnimationFrame(refreshRaycasters);
+    refreshSoon();
     return stage;
+  }
+
+  // ---- flying existing objects into the stage ------------------------------
+  // stage.fly(obj, { worldScale, offset?, dur?, onArrive? }) -> flyer
+  //   Animates obj (any Object3D whose PARENT stays put) from where it is now
+  //   to the anchor — offset (anchor-local metres) and a uniform WORLD scale —
+  //   then keeps it pinned there every frame (so it follows the rig), until
+  //   flyer.back(home, dur?, onDone?) flies it to `home` (a captured LOCAL
+  //   transform { pos, quat, scale }) and stops. flyer.stop() stops at once.
+  //   flyer.moving: true while flying in or back.
+  // The tween runs on A-Frame's tick (window rAF does not fire in a WebXR
+  // session on the Quest).
+  const flyers = new Set();
+  let flyBehavior = null;
+  const _mA = new THREE.Matrix4();
+  const _mP = new THREE.Matrix4();
+  const _mO = new THREE.Matrix4();
+  const _one = new THREE.Quaternion();
+  const _sv = new THREE.Vector3();
+
+  function ease(u) {
+    return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+  }
+
+  function anchorPoseIn(stage, obj, f, outP, outQ, outS) {
+    const a = stage.anchor.object3D;
+    a.updateWorldMatrix(true, false);
+    _mO.compose(f.offset, _one, _sv.setScalar(f.worldScale));
+    _mA.multiplyMatrices(a.matrixWorld, _mO);
+    const parent = obj.parent;
+    if (parent) {
+      parent.updateWorldMatrix(true, false);
+      _mP.copy(parent.matrixWorld).invert();
+      _mA.premultiply(_mP);
+    }
+    _mA.decompose(outP, outQ, outS);
+  }
+
+  function ensureFlyBehavior() {
+    if (flyBehavior) return;
+    const scene = sceneEl();
+    flyBehavior = {
+      el: scene,
+      tick: function (t, dt) {
+        flyers.forEach(function (f) {
+          f.step(dt / 1000);
+        });
+      },
+    };
+    scene.addBehavior(flyBehavior);
+  }
+
+  function makeFlyer(stage, obj, opts) {
+    const f = {
+      obj: obj,
+      offset: opts.offset ? opts.offset.clone() : new THREE.Vector3(),
+      worldScale: opts.worldScale || 1,
+      phase: "in",
+      t: 0,
+      dur: Math.max(0.001, (opts.dur == null ? 450 : opts.dur) / 1000),
+      from: {
+        pos: obj.position.clone(),
+        quat: obj.quaternion.clone(),
+        scale: obj.scale.clone(),
+      },
+      to: {
+        pos: new THREE.Vector3(),
+        quat: new THREE.Quaternion(),
+        scale: new THREE.Vector3(),
+      },
+      onArrive: opts.onArrive || null,
+      onDone: null,
+      get moving() {
+        return f.phase === "in" || f.phase === "out";
+      },
+      step: function (dt) {
+        if (f.phase === "in" || f.phase === "held") {
+          if (!stage.isOpen) return; // owner will call back()/stop()
+          anchorPoseIn(stage, obj, f, f.to.pos, f.to.quat, f.to.scale);
+        }
+        if (f.phase === "held") {
+          obj.position.copy(f.to.pos);
+          obj.quaternion.copy(f.to.quat);
+          obj.scale.copy(f.to.scale);
+          return;
+        }
+        f.t += dt;
+        const u = Math.min(f.t / f.dur, 1);
+        const e = ease(u);
+        obj.position.lerpVectors(f.from.pos, f.to.pos, e);
+        obj.quaternion.copy(f.from.quat).slerp(f.to.quat, e);
+        obj.scale.lerpVectors(f.from.scale, f.to.scale, e);
+        if (u < 1) return;
+        if (f.phase === "in") {
+          f.phase = "held";
+          if (f.onArrive) f.onArrive();
+        } else {
+          f.stop();
+          if (f.onDone) f.onDone();
+        }
+      },
+      back: function (home, dur, onDone) {
+        f.from = {
+          pos: obj.position.clone(),
+          quat: obj.quaternion.clone(),
+          scale: obj.scale.clone(),
+        };
+        f.to = {
+          pos: home.pos.clone(),
+          quat: home.quat.clone(),
+          scale: home.scale.clone(),
+        };
+        if (dur != null) f.dur = Math.max(0.001, dur / 1000);
+        f.t = 0;
+        f.phase = "out";
+        f.onDone = onDone || null;
+        flyers.add(f);
+      },
+      stop: function () {
+        f.phase = "stopped";
+        flyers.delete(f);
+      },
+    };
+    ensureFlyBehavior();
+    flyers.add(f);
+    return f;
+  }
+
+  // ---- UI helpers shared by the focus views ---------------------------------
+  // Canvas-drawn planes: exact letter heights, any characters the system font
+  // has (Vietnamese diacritics included), one texture per plane.
+  const PX = 1000; // canvas pixels per metre at the reference distance
+  const FONT = "Roboto, Helvetica, Arial, sans-serif";
+  const TITLE_PX = 70; // ~5 cm capitals (cap height ~0.71 em)
+  const SMALL_PX = 49; // ~3.5 cm capitals
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // Sets ctx.font to `weight px FONT`, shrinking (to 60%) to fit maxW.
+  function fitFont(ctx, text, px, weight, maxW) {
+    let size = px;
+    ctx.font = weight + " " + size + "px " + FONT;
+    while (size > px * 0.6 && ctx.measureText(text).width > maxW) {
+      size -= 2;
+      ctx.font = weight + " " + size + "px " + FONT;
+    }
+  }
+
+  function wrap(ctx, text, maxW) {
+    const out = [];
+    String(text || "")
+      .split(/\n/)
+      .forEach(function (para) {
+        let line = "";
+        para.split(/\s+/).forEach(function (w) {
+          if (!w) return;
+          const t = line ? line + " " + w : w;
+          if (line && ctx.measureText(t).width > maxW) {
+            out.push(line);
+            line = w;
+          } else line = t;
+        });
+        out.push(line);
+      });
+    return out;
+  }
+
+  // An entity whose face is a canvas (wM x hM metres at PX px/m).
+  // draw(ctx, w, h) paints it; returns { el, canvas, redraw(draw), dispose() }.
+  function canvasPlane(wM, hM, draw) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(2, Math.round(wM * PX));
+    canvas.height = Math.max(2, Math.round(hM * PX));
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const r = sceneEl() && sceneEl().renderer;
+    if (r) tex.anisotropy = r.capabilities.getMaxAnisotropy();
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      toneMapped: false,
+      fog: false,
+    });
+    const geo = new THREE.PlaneGeometry(wM, hM);
+    const el = document.createElement("a-entity");
+    el.setObject3D("mesh", new THREE.Mesh(geo, mat));
+    function redraw(fn) {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      fn(ctx, canvas.width, canvas.height);
+      tex.needsUpdate = true;
+    }
+    redraw(draw);
+    return {
+      el: el,
+      canvas: canvas,
+      redraw: redraw,
+      dispose: function () {
+        tex.dispose();
+        mat.dispose();
+        geo.dispose();
+      },
+    };
+  }
+
+  // The caption strip under a picture: title, then year, then an optional
+  // quieter hint row (e.g. "X previous · 12 / 100 · next A"). widthM wide;
+  // p.height is CAPTION_H (+ CAPTION_HINT_H with a hint row). p.set() redraws.
+  const CAPTION_H = 0.16;
+  const CAPTION_HINT_H = 0.07;
+  function caption(widthM, lines) {
+    const withHint = !!(lines && lines.hint != null);
+    let cur = Object.assign({ title: "", year: "", hint: "" }, lines);
+    function draw(ctx, w) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "#ffffff";
+      fitFont(ctx, cur.title, TITLE_PX, 600, w - 60);
+      ctx.fillText(cur.title, w / 2, 62);
+      if (cur.year) {
+        ctx.fillStyle = "#b9b9b9";
+        ctx.font = "400 " + SMALL_PX + "px " + FONT;
+        ctx.fillText(cur.year, w / 2, 132);
+      }
+      if (withHint && cur.hint) {
+        ctx.fillStyle = "#8f8f8f";
+        fitFont(ctx, cur.hint, 40, 400, w - 60);
+        ctx.fillText(cur.hint, w / 2, 202);
+      }
+    }
+    const h = CAPTION_H + (withHint ? CAPTION_HINT_H : 0);
+    const p = canvasPlane(widthM, h, draw);
+    p.height = h;
+    p.set = function (next) {
+      cur = Object.assign(cur, next);
+      p.redraw(draw);
+    };
+    return p;
+  }
+
+  // A plain dark backing panel (looks only) and an invisible laser no-op
+  // plane 0.1 m behind, both spanning x +-w/2 and y bottom..top.
+  function backing(w, top, bottom) {
+    const b = document.createElement("a-plane");
+    b.setAttribute("width", w);
+    b.setAttribute("height", top - bottom);
+    b.setAttribute("position", "0 " + (top + bottom) / 2 + " -0.01");
+    b.setAttribute(
+      "material",
+      "color: #111111; shader: flat; opacity: 0.96; transparent: true; fog: false"
+    );
+    return b;
+  }
+  function catcher(w, top, bottom) {
+    const c = document.createElement("a-plane");
+    c.setAttribute("width", w);
+    c.setAttribute("height", top - bottom);
+    c.setAttribute("position", "0 " + (top + bottom) / 2 + " -0.1");
+    c.setAttribute("material", "visible: false");
+    c.setAttribute("class", CLICK_CLASS);
+    return c;
+  }
+
+  // The raycaster lists refresh on DOM changes by themselves; this nudges
+  // them once new meshes exist (a timer: rAF stalls during a WebXR session).
+  function refreshSoon() {
+    setTimeout(refreshRaycasters, 50);
   }
 
   function closeFromOutside(stage) {
@@ -359,6 +647,22 @@
     open: open,
     onTop: onTop,
     refreshRaycasters: refreshRaycasters,
+    refreshSoon: refreshSoon,
+    ui: {
+      PX: PX,
+      FONT: FONT,
+      TITLE_PX: TITLE_PX,
+      SMALL_PX: SMALL_PX,
+      CAPTION_H: CAPTION_H,
+      CAPTION_HINT_H: CAPTION_HINT_H,
+      roundRect: roundRect,
+      fitFont: fitFont,
+      wrap: wrap,
+      canvasPlane: canvasPlane,
+      caption: caption,
+      backing: backing,
+      catcher: catcher,
+    },
     get current() {
       return current;
     },

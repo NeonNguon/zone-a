@@ -38,11 +38,15 @@
 // is ignored now: the stage's dim covers everything.)
 // ================================================================
 (function () {
-  const PX = 1000; // canvas pixels per metre (at the reference distance)
-  const FONT = "Roboto, Helvetica, Arial, sans-serif";
-  // Cap height is ~0.71 em in these faces.
-  const TITLE_PX = 70; // ~5 cm capitals
-  const SMALL_PX = 49; // ~3.5 cm capitals (year, button labels)
+  // The shared look (canvas text, sizes) comes from the focus stage.
+  const UI = window.FocusStage.ui;
+  const PX = UI.PX; // canvas pixels per metre (at the reference distance)
+  const FONT = UI.FONT;
+  const TITLE_PX = UI.TITLE_PX; // ~5 cm capitals
+  const SMALL_PX = UI.SMALL_PX; // ~3.5 cm capitals (year, button labels)
+  const roundRect = UI.roundRect;
+  const fitFont = UI.fitFont;
+  const wrap = UI.wrap;
 
   const IMG = 1.1; // picture size (square)
   const MARGIN = 0.08; // backing margin around picture + strip
@@ -77,75 +81,11 @@
     restores.push(window.FocusStage.onTop(el, order));
   }
 
-  // A flat plane whose face is a canvas, as an A-Frame entity (so it can
-  // carry the laser class and be shown/hidden). draw(ctx, w, h) paints it;
-  // the returned redraw() repaints with a new draw function.
+  // A canvas-faced plane (shared helper), tracked so close() disposes it.
   function canvasPlane(wM, hM, draw) {
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(wM * PX);
-    canvas.height = Math.round(hM * PX);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const r = document.querySelector("a-scene").renderer;
-    if (r) tex.anisotropy = r.capabilities.getMaxAnisotropy();
-    const mat = new THREE.MeshBasicMaterial({
-      map: tex,
-      transparent: true,
-      toneMapped: false,
-      fog: false,
-    });
-    const geo = new THREE.PlaneGeometry(wM, hM);
-    const mesh = new THREE.Mesh(geo, mat);
-    disposables.push(tex, mat, geo);
-    const el = document.createElement("a-entity");
-    el.setObject3D("mesh", mesh);
-    function paint(fn) {
-      const ctx = canvas.getContext("2d");
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      fn(ctx, canvas.width, canvas.height);
-      tex.needsUpdate = true;
-    }
-    paint(draw);
-    return { el: el, redraw: paint };
-  }
-
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-
-  // Text at `px`, shrunk (to 60%) if it is wider than maxW.
-  function fitFont(ctx, text, px, weight, maxW) {
-    let size = px;
-    ctx.font = `${weight} ${size}px ${FONT}`;
-    while (size > px * 0.6 && ctx.measureText(text).width > maxW) {
-      size -= 2;
-      ctx.font = `${weight} ${size}px ${FONT}`;
-    }
-  }
-
-  function wrap(ctx, text, maxW) {
-    const out = [];
-    String(text)
-      .split(/\n/)
-      .forEach(function (para) {
-        let line = "";
-        para.split(/\s+/).forEach(function (w) {
-          if (!w) return;
-          const t = line ? line + " " + w : w;
-          if (line && ctx.measureText(t).width > maxW) {
-            out.push(line);
-            line = w;
-          } else line = t;
-        });
-        out.push(line);
-      });
-    return out;
+    const p = UI.canvasPlane(wM, hM, draw);
+    disposables.push(p);
+    return p;
   }
 
   // A button: rounded dark pill with a centred label. It lights up while a
@@ -298,7 +238,7 @@
     });
     ZoneA.audio.playFor(stem);
 
-    requestAnimationFrame(window.FocusStage.refreshRaycasters);
+    window.FocusStage.refreshSoon();
   };
 
   // MEMORY STATE: the picture group hides; a dark card, centred on the
@@ -371,7 +311,7 @@
     rootEl.appendChild(memoryEl);
     onTop(memoryEl, ORDER().image);
     onTop(close.el, ORDER().control);
-    requestAnimationFrame(window.FocusStage.refreshRaycasters);
+    window.FocusStage.refreshSoon();
   }
 
   function hideMemory() {

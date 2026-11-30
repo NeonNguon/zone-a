@@ -777,10 +777,12 @@ AFRAME.registerComponent("slab-contact-cue", {
 // their bubbled clicks (it lives on the wall entity, the tiles' DOM parent).
 //
 // Two presentations, forked on session type (like Zone A):
-//  - VR (in-world): the ACTUAL tile mesh animates from its slot to a spot in
-//    front of the camera and back — its home transform is captured and restored
-//    exactly (no drift). A camera-child dark sphere dims the rest; an a-text
-//    card shows title + year. Dismiss = select the tile again or the dimmed space.
+//  - VR (in-world): on the shared focus stage (js/focus-stage.js). The ACTUAL
+//    tile mesh flies from its slot to the stage at the visitor's eye height
+//    and back — its home transform is captured and restored exactly (no
+//    drift). The stage dims the whole scene and the tile + its caption strip
+//    (title, year, paging hint) draw over everything, pinned so they follow
+//    the rig. Dismiss = select the tile again or the dimmed space.
 //  - WEB (desktop/mobile): Zone A's blurred-overlay aesthetic — a Helvetica
 //    HTML overlay (blur backdrop, title + year) whose picture FLIES in (FLIP)
 //    from the tile's on-screen position to centre, keeping the fly-in motion.
@@ -790,23 +792,23 @@ AFRAME.registerComponent("slab-contact-cue", {
 // (the dim sphere / overlay occludes the wall — you can't jump to another).
 //
 // Tunables (new — do not affect the grid/cue/loader tunables):
-//   distance  — metres in front of the camera (world-space, FOV-independent).
-//   height    — focused tile's world height in metres (readable size).
-//   dimRadius / dimOpacity — the dark sphere.
+//   height    — VR: focused picture height in metres at the stage's 1.8 m
+//               reference distance (scaled with the stage). Default 1.1.
+//   distance / dimRadius / dimOpacity — no longer read: the focus stage
+//               owns distance and dim (FocusStage.config).
 //   dur       — animation duration (ms).
 //   nav       — enable stepping through the whole set from within the focus
 //               view (default true). Navigation order = the wall's current
 //               DISPLAY order (so it follows FEATURE 1's shuffle); wraps at both
 //               ends. Derived from the focused tile's `.clickable` siblings, so
 //               the triptych's own wall-focus cycles only its three images.
-//   navBtnOffset — gap (m) between the focused picture's edge and the VR
-//               "press A / press X" instruction labels beside it.
-//   navTextWidth — those labels' text size (a-text width, m).
+//   navBtnOffset / navTextWidth — no longer read: the VR paging hint
+//               ("X previous · 12 / 100 · next A") is a row of the caption.
 // ----------------------------------------------------------------
 AFRAME.registerComponent("wall-focus", {
   schema: {
     distance: { type: "number", default: 1.8 },
-    height: { type: "number", default: 1.4 },
+    height: { type: "number", default: 1.1 }, // VR picture height at 1.8 m
     dimRadius: { type: "number", default: 4 },
     dimOpacity: { type: "number", default: 0.6 },
     dur: { type: "number", default: 450 }, // ms
@@ -821,10 +823,11 @@ AFRAME.registerComponent("wall-focus", {
     this.mode = null; // 'vr' (in-world) | 'web' (HTML overlay)
     this.busy = false; // a web fly transition is running
     this.home = null; // captured LOCAL transform { pos, quat, scale } (VR)
-    this.anim = null; // active VR tween, or null
-    this.dimEl = null; // camera-child dark sphere (VR)
-    this.uiEl = null; // world-anchored title/year label (VR)
-    this.titleTextEl = null; // the VR label's title a-text (updated on step)
+    this.stage = null; // the open FocusStage (VR)
+    this.flyer = null; // the stage's tween carrying the tile (VR)
+    this.vrUI = null; // backing + caption under the stage anchor (VR)
+    this.tileTopRestore = null; // undo for the tile's on-top drawing (VR)
+    this.closingVR = false; // flying home
 
     // FEATURE 2 nav state. navTiles = the focusable `.clickable` siblings in DOM
     // (display) order; navIndex = which one is currently shown. originTile and
@@ -834,7 +837,6 @@ AFRAME.registerComponent("wall-focus", {
     this.navIndex = -1;
     this.originTile = null;
     this.vrOriginSrc = null; // flown tile's home texture URL (VR restore)
-    this.navEl = null; // world-anchored VR arrow-button container
 
     // Web (desktop/mobile) focus reuses Zone A's blurred-overlay aesthetic:
     // a Helvetica HTML overlay whose image FLIES in from the tile's screen
@@ -854,7 +856,7 @@ AFRAME.registerComponent("wall-focus", {
     this.onClick = this.onClick.bind(this);
     this.el.addEventListener("click", this.onClick);
     this.onDimClick = () => {
-      if (!this.anim && this.focused && this.mode === "vr") this.dismissVR();
+      if (!this.vrBusy() && this.focused && this.mode === "vr") this.dismissVR();
     };
 
     // Web dismiss: click the blurred backdrop (empty space) or press Esc.
@@ -938,7 +940,7 @@ AFRAME.registerComponent("wall-focus", {
   // Advance navIndex (wrapping) and swap the DISPLAYED image/title IN PLACE — no
   // physical re-fly. Guarded against mid-transition (VR anim or web busy).
   step: function (dir) {
-    if (!this.data.nav || this.anim || this.busy) return;
+    if (!this.data.nav || this.vrBusy() || this.busy) return;
     if (!this.navTiles || this.navTiles.length < 2) return;
     const n = this.navTiles.length;
     this.navIndex = (this.navIndex + dir + n) % n;
@@ -955,7 +957,7 @@ AFRAME.registerComponent("wall-focus", {
   },
 
   onClick: function (e) {
-    if (this.anim || this.busy) return; // ignore clicks mid-transition
+    if (this.vrBusy() || this.busy) return; // ignore clicks mid-transition
     const tile = e.target;
     if (!tile || tile === this.el || !tile.classList) return;
     if (!tile.classList.contains("clickable")) return;
@@ -978,9 +980,34 @@ AFRAME.registerComponent("wall-focus", {
   },
 
   // ================= VR (in-world) path =================
+  // On the shared focus stage (js/focus-stage.js): the ACTUAL tile flies from
+  // its slot to the stage — `height` m tall at the stage's 1.8 m reference
+  // distance (scaled with it), centred at the visitor's real eye height —
+  // drawn over everything and pinned there, so it follows stick walking and
+  // turning. One dark backing behind it, and directly beneath it one caption
+  // strip: title, year and, with paging on, "X previous · 12 / 100 · next A".
+  // The stage dims the whole scene; the lasers reach only the tile, the panel
+  // and the dim. Dismiss = select the tile again or the dimmed space: it
+  // flies back to its exact home transform (no drift).
   focusVR: function (tile) {
+    const FS = window.FocusStage;
+    const stage = FS.open({
+      onDimClick: () => {
+        if (!this.vrBusy()) this.dismissVR();
+      },
+      onClose: () => this.dismissVR(true), // exit-vr: snap home at once
+    });
+    if (!stage) {
+      // Not in a VR session after all: undo the click's bookkeeping.
+      delete tile.dataset.focused;
+      this.mode = null;
+      this.navTiles = null;
+      this.navIndex = -1;
+      this.originTile = null;
+      return;
+    }
+    this.stage = stage;
     const obj = tile.object3D;
-    const parent = obj.parent; // the wall container (constant during focus)
 
     // Capture the exact home LOCAL transform to restore on dismiss (no drift).
     this.home = {
@@ -988,59 +1015,80 @@ AFRAME.registerComponent("wall-focus", {
       quat: obj.quaternion.clone(),
       scale: obj.scale.clone(),
     };
-
-    // Anchor a world spot `distance` m in front of the camera at eye height,
-    // facing the camera (computed once, like Zone A's VR focus — not head-locked).
-    const cam = this.cameraEl.object3D;
-    const camPos = cam.getWorldPosition(new THREE.Vector3());
-    const camQuat = cam.getWorldQuaternion(new THREE.Quaternion());
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camQuat);
-    fwd.y = 0;
-    fwd.normalize();
-    const focusPos = camPos.clone().addScaledVector(fwd, this.data.distance);
-    focusPos.y = camPos.y; // eye level
-    // The tile's +Z (its visible face) should point back at the camera.
-    const dir = camPos.clone().sub(focusPos).normalize();
-    const faceQuat = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, 0, 1),
-      dir
-    );
-
-    // Convert the world target into the tile's LOCAL frame (parent is fixed).
-    const toPos = parent.worldToLocal(focusPos.clone());
-    const pQuat = parent.getWorldQuaternion(new THREE.Quaternion());
-    const toQuat = pQuat.clone().invert().multiply(faceQuat);
-    const pScale = parent.getWorldScale(new THREE.Vector3());
-    const hAttr = parseFloat(tile.getAttribute("height")) || 0.7;
-    const tileWAttr = parseFloat(tile.getAttribute("width")) || 1; // for arrow placement
-    const k = this.data.height / hAttr / (pScale.y || 1); // world height -> local scale
-    const toScale = new THREE.Vector3(k, k, k);
-
-    // Remember the flown tile's home texture so dismiss restores it (paging may
-    // have swapped it to another image on the SAME mesh).
+    // Paging swaps the texture on this same mesh; dismiss restores this one.
     this.vrOriginSrc = tile.getAttribute("src");
 
-    this.buildDim();
-    this.buildLabel(tile.getAttribute("data-title") || "", focusPos, faceQuat);
-    // World-anchored arrow buttons beside the picture; picture half-width in
-    // world metres = focused height × the tile's aspect / 2.
-    const picHalfW = (this.data.height * (hAttr ? tileWAttr / hAttr : 1)) / 2;
-    this.buildNavButtons(focusPos, faceQuat, picHalfW);
+    const hAttr = parseFloat(tile.getAttribute("height")) || 0.7;
+    const wAttr = parseFloat(tile.getAttribute("width")) || hAttr * 1.5;
+    const picH = this.data.height; // at the reference distance
+    const picW = (picH * wAttr) / hAttr;
+    const s = stage.scale;
+
+    // Panel UI under the anchor, laid out at the reference distance.
+    const root = document.createElement("a-entity");
+    root.setAttribute("scale", `${s} ${s} ${s}`);
+    const hasNav = !!(this.data.nav && this.navTiles && this.navTiles.length > 1);
+    const panelW = Math.max(picW, 1.1) + 0.16;
+    const cap = FS.ui.caption(panelW, {
+      title: tile.getAttribute("data-title") || "",
+      year: "2026",
+      hint: hasNav ? this.navHint() : undefined,
+    });
+    const capTop = -picH / 2 - 0.02;
+    cap.el.setAttribute("position", `0 ${capTop - cap.height / 2} 0`);
+    const top = picH / 2 + 0.08;
+    const bottom = capTop - cap.height - 0.08;
+    const back = FS.ui.backing(panelW, top, bottom);
+    root.appendChild(back);
+    root.appendChild(FS.ui.catcher(panelW, top, bottom)); // panel = laser no-op
+    root.appendChild(cap.el);
+    stage.anchor.appendChild(root);
+    this.vrUI = {
+      cap: cap,
+      restores: [FS.onTop(back, FS.ORDER.backing), FS.onTop(cap.el, FS.ORDER.text)],
+    };
+
+    // The tile itself: reachable by the laser while focused (select it again
+    // to dismiss), drawn on top, flown in and held at the anchor.
+    tile.classList.add(FS.CLICK_CLASS);
+    this.tileTopRestore = FS.onTop(tile, FS.ORDER.image);
+    this.flyer = stage.fly(obj, {
+      worldScale: (picH * s) / hAttr,
+      dur: this.data.dur,
+    });
+
     // Quest convenience: X (prev) / A (next) while this VR focus is open.
-    if (this.leftHand) this.leftHand.addEventListener("xbuttondown", this.onCtrlPrev);
-    if (this.rightHand) this.rightHand.addEventListener("abuttondown", this.onCtrlNext);
+    if (hasNav) {
+      if (this.leftHand) this.leftHand.addEventListener("xbuttondown", this.onCtrlPrev);
+      if (this.rightHand) this.rightHand.addEventListener("abuttondown", this.onCtrlNext);
+    }
 
     this.focused = tile;
-    this.startAnim(obj, toPos, toQuat, toScale, null);
+    FS.refreshSoon();
   },
 
-  // Swap the flown tile's texture + label to `target` IN PLACE (no re-fly).
+  // True while the tile is flying in or back (clicks wait for it).
+  vrBusy: function () {
+    return !!(this.closingVR || (this.flyer && this.flyer.moving));
+  },
+
+  // The paging hint row: which controller button goes which way, and where
+  // in the set we are.
+  navHint: function () {
+    const n = this.navTiles ? this.navTiles.length : 0;
+    return `X  previous   ·   ${this.navIndex + 1} / ${n}   ·   next  A`;
+  },
+
+  // Swap the flown tile's texture + caption to `target` IN PLACE (no re-fly).
   showVR: function (target) {
     const tile = this.focused;
     if (!tile) return;
     tile.setAttribute("src", target.getAttribute("src"));
-    if (this.titleTextEl) {
-      this.titleTextEl.setAttribute("text", "value", target.getAttribute("data-title") || "");
+    if (this.vrUI) {
+      this.vrUI.cap.set({
+        title: target.getAttribute("data-title") || "",
+        hint: this.navHint(),
+      });
     }
     this.preloadNeighbours(); // warm the next/prev textures to hide the load pop
   },
@@ -1059,228 +1107,69 @@ AFRAME.registerComponent("wall-focus", {
     });
   },
 
-  dismissVR: function () {
+  // Close the stage and fly the tile home (immediate = snap home at once:
+  // exit-vr, or another stage opening).
+  dismissVR: function (immediate) {
     const tile = this.focused;
-    if (!tile) return;
+    if (!tile || this.closingVR) return;
+    this.closingVR = true;
     const obj = tile.object3D;
     const home = this.home;
+    const FS = window.FocusStage;
 
     // Restore the flown tile's HOME texture before it flies back, so paging
     // never leaves a wrong image on the grid slot.
     if (this.vrOriginSrc != null) tile.setAttribute("src", this.vrOriginSrc);
+    tile.classList.remove(FS.CLICK_CLASS);
 
-    // Un-dim immediately; the tile flies back into the lit grid.
-    this.teardownDim();
-    this.teardownLabel();
-    this.teardownNavButtons();
-    if (this.leftHand) this.leftHand.removeEventListener("xbuttondown", this.onCtrlPrev);
-    if (this.rightHand) this.rightHand.removeEventListener("abuttondown", this.onCtrlNext);
+    // Un-dim immediately; the tile flies back into the lit grid (still drawn
+    // on top until it lands, so nothing cuts it on the way).
+    this.teardownStageVR();
     if (this.cameraEl) {
       this.cameraEl.setAttribute("look-controls", "enabled", true);
     }
 
-    this.startAnim(obj, home.pos, home.quat, home.scale, () => {
+    const finish = () => {
       // Snap to the captured home exactly (kills any interpolation residue).
       obj.position.copy(home.pos);
       obj.quaternion.copy(home.quat);
       obj.scale.copy(home.scale);
+      if (this.tileTopRestore) this.tileTopRestore();
+      this.tileTopRestore = null;
+      this.flyer = null;
       delete tile.dataset.focused; // hover may own the tile's scale again
       this.focused = null;
+      this.mode = null;
       this.home = null;
       this.navTiles = null;
       this.navIndex = -1;
       this.originTile = null;
       this.vrOriginSrc = null;
-      this.refreshRaycasters();
-    });
-  },
-
-  // --- easing tween over the tile's own object3D (pos/quat/scale) ----------
-  startAnim: function (obj, toPos, toQuat, toScale, onComplete) {
-    this.anim = {
-      obj: obj,
-      fromPos: obj.position.clone(),
-      toPos: toPos.clone(),
-      fromQuat: obj.quaternion.clone(),
-      toQuat: toQuat.clone(),
-      fromScale: obj.scale.clone(),
-      toScale: toScale.clone(),
-      t: 0,
-      dur: Math.max(0.001, this.data.dur / 1000),
-      onComplete: onComplete,
+      this.closingVR = false;
+      FS.refreshSoon();
     };
-  },
-
-  tick: function (time, dt) {
-    const a = this.anim;
-    if (!a) return;
-    a.t += dt / 1000;
-    let u = a.t / a.dur;
-    if (u > 1) u = 1;
-    const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; // easeInOutQuad
-    a.obj.position.lerpVectors(a.fromPos, a.toPos, e);
-    a.obj.quaternion.copy(a.fromQuat).slerp(a.toQuat, e);
-    a.obj.scale.lerpVectors(a.fromScale, a.toScale, e);
-    if (u >= 1) {
-      a.obj.position.copy(a.toPos);
-      a.obj.quaternion.copy(a.toQuat);
-      a.obj.scale.copy(a.toScale);
-      const done = a.onComplete;
-      this.anim = null;
-      if (done) done();
+    if (immediate || !this.flyer) {
+      if (this.flyer) this.flyer.stop();
+      finish();
+    } else {
+      this.flyer.back(home, this.data.dur, finish);
     }
   },
 
-  // --- dim sphere (camera child): darkens everything past its radius -------
-  buildDim: function () {
-    const s = document.createElement("a-sphere");
-    s.setAttribute("radius", this.data.dimRadius);
-    s.setAttribute(
-      "material",
-      `color: #000000; opacity: ${this.data.dimOpacity}; shader: flat; transparent: true; fog: false; side: back`
-    );
-    s.setAttribute("class", "clickable"); // click empty space -> dismiss
-    this.cameraEl.appendChild(s);
-    s.addEventListener("click", this.onDimClick);
-    this.dimEl = s;
-    requestAnimationFrame(() => this.refreshRaycasters());
-  },
-
-  teardownDim: function () {
-    if (this.dimEl) {
-      this.dimEl.removeEventListener("click", this.onDimClick);
-      if (this.dimEl.parentNode) this.dimEl.parentNode.removeChild(this.dimEl);
-      this.dimEl = null;
+  // Remove the panel UI, the controller bindings and the stage itself.
+  teardownStageVR: function () {
+    if (this.vrUI) {
+      this.vrUI.restores.reverse().forEach((r) => r());
+      this.vrUI.cap.dispose();
+      this.vrUI = null;
     }
-  },
-
-  // --- world-anchored title + year label below the focused tile ------------
-  buildLabel: function (title, focusPos, faceQuat) {
-    const ui = document.createElement("a-entity");
-    ui.setAttribute("position", `${focusPos.x} ${focusPos.y} ${focusPos.z}`);
-    const eu = new THREE.Euler().setFromQuaternion(faceQuat, "YXZ");
-    ui.setAttribute(
-      "rotation",
-      `${THREE.MathUtils.radToDeg(eu.x)} ${THREE.MathUtils.radToDeg(
-        eu.y
-      )} ${THREE.MathUtils.radToDeg(eu.z)}`
-    );
-
-    const halfH = this.data.height / 2;
-    // A small dark card behind the text so it stays legible over any
-    // environment — sized to wrap the two text lines with a little leeway
-    // (narrower than the picture, not wider).
-    const back = document.createElement("a-plane");
-    back.setAttribute("width", 1.1);
-    back.setAttribute("height", 0.46);
-    back.setAttribute("position", `0 ${-(halfH + 0.37)} 0`);
-    back.setAttribute(
-      "material",
-      "color: #000000; opacity: 0.55; shader: flat; transparent: true; fog: false"
-    );
-    ui.appendChild(back);
-
-    // Title (white, prominent) + year (grey), matching Zone A's VR label.
-    const titleEl = this.makeText(title, { width: 2.2, color: "#ffffff" });
-    titleEl.setAttribute("position", `0 ${-(halfH + 0.26)} 0.02`);
-    ui.appendChild(titleEl);
-    this.titleTextEl = titleEl; // updated in place when paging (showVR)
-
-    const yearEl = this.makeText("2026", { width: 1.6, color: "#c8c8c8" });
-    yearEl.setAttribute("position", `0 ${-(halfH + 0.5)} 0.02`);
-    ui.appendChild(yearEl);
-
-    this.el.sceneEl.appendChild(ui);
-    this.uiEl = ui;
-  },
-
-  teardownLabel: function () {
-    if (this.uiEl && this.uiEl.parentNode) {
-      this.uiEl.parentNode.removeChild(this.uiEl);
+    if (this.leftHand) this.leftHand.removeEventListener("xbuttondown", this.onCtrlPrev);
+    if (this.rightHand) this.rightHand.removeEventListener("abuttondown", this.onCtrlNext);
+    if (this.stage) {
+      const st = this.stage;
+      this.stage = null;
+      st.close(); // removes the anchor (and the panel UI with it) + the dim
     }
-    this.uiEl = null;
-    this.titleTextEl = null;
-  },
-
-  // --- world-anchored VR instruction labels (prev / next) -------------------
-  // Two INSTRUCTIONAL text labels flanking the focused picture — "Press A /
-  // Next image" (right) and "Press X / Previous image" (left). They are NOT
-  // clickable: in VR the triangle clicks never fired, so paging is driven purely
-  // by the Quest controller buttons (A = next on the RIGHT controller, X = prev
-  // on the LEFT), bound in focusVR and matching the sides these labels sit on.
-  // World-anchored at the focus spot with the same facing as the title label,
-  // and torn down with the focus.
-  buildNavButtons: function (focusPos, faceQuat, picHalfW) {
-    if (!this.data.nav || !this.navTiles || this.navTiles.length < 2) return;
-    const cont = document.createElement("a-entity");
-    cont.setAttribute("position", `${focusPos.x} ${focusPos.y} ${focusPos.z}`);
-    const eu = new THREE.Euler().setFromQuaternion(faceQuat, "YXZ");
-    cont.setAttribute(
-      "rotation",
-      `${THREE.MathUtils.radToDeg(eu.x)} ${THREE.MathUtils.radToDeg(
-        eu.y
-      )} ${THREE.MathUtils.radToDeg(eu.z)}`
-    );
-
-    // Same placement the arrow buttons used: picture half-width + the tunable
-    // gap. A is on the RIGHT controller -> "next" on the RIGHT of the picture;
-    // X is on the LEFT controller -> "previous" on the LEFT.
-    const off = picHalfW + this.data.navBtnOffset;
-    cont.appendChild(this.makeNavLabel(off, "Press A", "Next image"));
-    cont.appendChild(this.makeNavLabel(-off, "Press X", "Previous image"));
-
-    this.el.sceneEl.appendChild(cont);
-    this.navEl = cont;
-  },
-
-  // One instruction label: two centred white text lines on a small dark backing
-  // card (the same legible-over-any-background pattern as the title label). NOT
-  // clickable — it only tells the visitor which controller button to press.
-  makeNavLabel: function (x, line1, line2) {
-    const w = this.data.navTextWidth;
-    const card = document.createElement("a-entity");
-    card.setAttribute("position", `${x} 0 0.02`);
-    const back = document.createElement("a-plane");
-    back.setAttribute("width", w * 0.62);
-    back.setAttribute("height", w * 0.4);
-    back.setAttribute(
-      "material",
-      "color: #000000; opacity: 0.55; shader: flat; transparent: true; fog: false; side: double"
-    );
-    card.appendChild(back);
-    const txt = this.makeText(line1 + "\n" + line2, { width: w });
-    txt.setAttribute("position", "0 0 0.01");
-    card.appendChild(txt);
-    return card;
-  },
-
-  teardownNavButtons: function () {
-    if (this.navEl && this.navEl.parentNode) {
-      this.navEl.parentNode.removeChild(this.navEl);
-    }
-    this.navEl = null;
-  },
-
-  makeText: function (value, opts) {
-    const t = document.createElement("a-entity");
-    t.setAttribute(
-      "text",
-      Object.assign(
-        { value: value, align: "center", color: "#ffffff", width: 2 },
-        opts || {}
-      )
-    );
-    return t;
-  },
-
-  // Nudge the laser raycasters to rebuild their target lists after the dim
-  // sphere is added/removed (mirrors Zone A's VR focus).
-  refreshRaycasters: function () {
-    ["rightHand", "leftHand"].forEach(function (id) {
-      const el = document.getElementById(id);
-      const rc = el && el.components && el.components.raycaster;
-      if (rc) rc.refreshObjects();
-    });
   },
 
   // ================= Web (HTML overlay) path =================
@@ -1490,9 +1379,13 @@ AFRAME.registerComponent("wall-focus", {
       this.imgEl.style.transform = "none";
       this.imgEl.style.opacity = "1";
     }
-    this.teardownDim();
-    this.teardownLabel();
-    this.teardownNavButtons();
+    this.teardownStageVR();
+    if (this.flyer) this.flyer.stop();
+    this.flyer = null;
+    if (this.tileTopRestore) this.tileTopRestore();
+    this.tileTopRestore = null;
+    if (this.focused) this.focused.classList.remove(window.FocusStage.CLICK_CLASS);
+    this.closingVR = false;
     if (this.cameraEl) this.cameraEl.setAttribute("look-controls", "enabled", true);
     this.focused = null;
     this.mode = null;

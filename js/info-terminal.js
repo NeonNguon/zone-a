@@ -10,10 +10,11 @@
 //    pale backdrop + Helvetica grammar as the other web focus modes, body
 //    scrolling NATIVELY (wheel/trackpad/native scrollbar); backdrop click
 //    or Esc dismisses.
-//    VR (in-scene) — the capture-and-restore panel below: it springs from
-//    the terminal's head to a readable spot in front of the camera
-//    (computed once, not head-locked), a camera-child dim sphere darkens
-//    everything else, and dismissing flies it back to the terminal.
+//    VR (in-scene) — the capture-and-restore panel below, on the shared
+//    focus stage (js/focus-stage.js): it springs from the terminal's head
+//    to the stage at the visitor's real eye height, drawn over everything
+//    and pinned there (it follows the rig), the stage dims the whole scene,
+//    and dismissing flies it back to the terminal.
 //  - One panel at a time (focused guard; the dim occludes the other
 //    terminals); clicking the dim = click-outside-to-close, matching the
 //    lightbox behaviour, plus a drawn close button and Esc on desktop.
@@ -50,11 +51,11 @@ AFRAME.registerComponent("info-terminal", {
     hitScale: { type: "number", default: 2.2 },
     // focus panel
     panelWidth: { type: "number", default: 1.35 }, // m; height = ×1.25 (canvas aspect)
-    panelDistance: { type: "number", default: 1.9 }, // m in front of the camera
+    panelDistance: { type: "number", default: 1.9 }, // no longer read (FocusStage)
     bodyFontSize: { type: "number", default: 31 }, // canvas px (legibility knob)
     scrollSpeed: { type: "number", default: 700 }, // canvas px/s at full stick
-    dimRadius: { type: "number", default: 4 },
-    dimOpacity: { type: "number", default: 0.6 },
+    dimRadius: { type: "number", default: 4 }, // no longer read (FocusStage)
+    dimOpacity: { type: "number", default: 0.6 }, // no longer read (FocusStage)
     dur: { type: "number", default: 400 }, // fly in/out, ms
   },
 
@@ -62,7 +63,10 @@ AFRAME.registerComponent("info-terminal", {
 
   init: function () {
     this.focused = false; // a panel is open
-    this.anim = null; // fly tween in flight
+    this.stage = null; // the open FocusStage (VR)
+    this.flyer = null; // the stage's tween carrying the panel
+    this.closing = false; // flying home
+    this.panelTopRestore = null; // undo for the panel's on-top drawing
     this.panelEl = null; // built lazily on first open, then reused
     this.stickY = 0;
 
@@ -206,7 +210,14 @@ AFRAME.registerComponent("info-terminal", {
   BAR_X: 980, // scrollbar/button column centre (canvas px)
 
   openPanel: function () {
-    if (this.focused || this.anim) return; // one at a time; no re-trigger
+    if (this.focused || this.closing) return; // one at a time; no re-trigger
+    const FS = window.FocusStage;
+    const stage = FS.open({
+      onDimClick: () => this.closePanel(),
+      onClose: () => this.closePanel(true), // exit-vr: put it away at once
+    });
+    if (!stage) return; // not in a VR session
+    this.stage = stage;
     this.focused = true;
     if (!this.panelEl) this.buildPanel();
 
@@ -215,24 +226,9 @@ AFRAME.registerComponent("info-terminal", {
     this.scrollDirty = true;
     this.stickY = 0;
 
-    // Anchor a spot panelDistance in front of the camera at eye height,
-    // facing the camera — computed once, like wall-focus (not head-locked).
-    const cam = document.getElementById("camera").object3D;
-    const camPos = cam.getWorldPosition(new THREE.Vector3());
-    const camQuat = cam.getWorldQuaternion(new THREE.Quaternion());
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camQuat);
-    fwd.y = 0;
-    fwd.normalize();
-    const focusPos = camPos.clone().addScaledVector(fwd, this.data.panelDistance);
-    focusPos.y = camPos.y;
-    const dir = camPos.clone().sub(focusPos).normalize();
-    const faceQuat = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, 0, 1),
-      dir
-    );
-
     // Capture-and-restore: spawn AT the terminal's head (screen-sized) and
-    // fly to the focus spot; dismissing flies it back to this exact home.
+    // fly to the stage; dismissing flies it back to this exact home. The
+    // panel is scene-rooted, so its local transform IS its world transform.
     const headPos = this.rig.head.object3D.getWorldPosition(new THREE.Vector3());
     const headQuat = this.rig.head.object3D.getWorldQuaternion(new THREE.Quaternion());
     const startScale = this.data.screenWidth / this.data.panelWidth;
@@ -249,22 +245,53 @@ AFRAME.registerComponent("info-terminal", {
     this.panelEl.object3D.visible = true;
     this.panelEl.setAttribute("visible", true);
 
-    this.buildDim();
+    // Laser-reachable only while open (a hidden panel must never catch a ray
+    // during another focus view), drawn over everything.
+    this.setPanelClickable(true);
+    this.panelTopRestore = FS.onTop(this.panelEl, FS.ORDER.backing);
+
     this.attachInputs();
-    this.startAnim(obj, focusPos, faceQuat, new THREE.Vector3(1, 1, 1), null);
-    this.el.sceneEl.addBehavior(this); // tick runs only while open
+    this.flyer = stage.fly(obj, { worldScale: stage.scale, dur: this.data.dur });
+    this.el.sceneEl.addBehavior(this); // tick (scrolling) runs only while open
+    FS.refreshSoon();
   },
 
-  closePanel: function () {
-    if (!this.focused || this.anim) return;
-    this.teardownDim(); // un-dim immediately; the panel flies home
+  closePanel: function (immediate) {
+    if (!this.focused || this.closing) return;
+    this.closing = true;
     this.detachInputs();
-    const obj = this.panelEl.object3D;
-    this.startAnim(obj, this.home.pos, this.home.quat, this.home.scale, () => {
+    this.setPanelClickable(false);
+    if (this.stage) {
+      const st = this.stage;
+      this.stage = null;
+      st.close(); // un-dim immediately; the panel flies home
+    }
+    const finish = () => {
       this.panelEl.setAttribute("visible", false);
       this.panelEl.object3D.visible = false;
+      if (this.panelTopRestore) this.panelTopRestore();
+      this.panelTopRestore = null;
+      this.flyer = null;
       this.focused = false;
-      this.refreshRaycasters();
+      this.closing = false;
+      window.FocusStage.refreshSoon();
+    };
+    if (immediate || !this.flyer) {
+      if (this.flyer) this.flyer.stop();
+      finish();
+    } else {
+      this.flyer.back(this.home, this.data.dur, finish);
+    }
+  },
+
+  // The panel body (a no-op, so pointing at the text never falls through to
+  // the dim) and its button hit planes carry the stage's laser class.
+  setPanelClickable: function (on) {
+    const cls = window.FocusStage.CLICK_CLASS;
+    [this.panelEl].concat(this.hitPlanes || []).forEach((el) => {
+      if (!el) return;
+      if (on) el.classList.add(cls);
+      else el.classList.remove(cls);
     });
   },
 
@@ -286,8 +313,7 @@ AFRAME.registerComponent("info-terminal", {
 
     const panel = document.createElement("a-entity");
     panel.setAttribute("visible", false);
-    panel.setAttribute("class", "clickable"); // body clicks land HERE (no-op),
-    //                                           not on the dim behind it
+    // Laser class is added on open, removed on close (setPanelClickable).
     panel.addEventListener(
       "loaded",
       () => panel.setObject3D("panel", new THREE.Mesh(this.panelGeo, this.panelMat)),
@@ -324,7 +350,6 @@ AFRAME.registerComponent("info-terminal", {
       `${(cx / W - 0.5) * d.panelWidth} ${(0.5 - cy / H) * panelH} 0.01`
     );
     hit.setAttribute("material", "opacity: 0; transparent: true; depthWrite: false");
-    hit.setAttribute("class", "clickable");
     hit.addEventListener("click", onClick);
     panel.appendChild(hit);
     this.hitPlanes.push(hit);
@@ -466,72 +491,15 @@ AFRAME.registerComponent("info-terminal", {
     this.stickY = 0;
   },
 
-  // --- dim sphere: same construction as the wall/map focus ---------------
-  buildDim: function () {
-    const s = document.createElement("a-sphere");
-    s.setAttribute("radius", this.data.dimRadius);
-    s.setAttribute(
-      "material",
-      `color: #000000; opacity: ${this.data.dimOpacity}; shader: flat; transparent: true; fog: false; side: back`
-    );
-    s.setAttribute("class", "clickable"); // click outside -> close
-    document.getElementById("camera").appendChild(s);
-    this.onDimClick = () => this.closePanel();
-    s.addEventListener("click", this.onDimClick);
-    this.dimEl = s;
-    requestAnimationFrame(() => this.refreshRaycasters());
-  },
-
-  teardownDim: function () {
-    if (this.dimEl) {
-      this.dimEl.removeEventListener("click", this.onDimClick);
-      if (this.dimEl.parentNode) this.dimEl.parentNode.removeChild(this.dimEl);
-      this.dimEl = null;
-    }
-  },
-
   refreshRaycasters: function () {
-    ["rightHand", "leftHand"].forEach(function (id) {
-      const el = document.getElementById(id);
-      const rc = el && el.components && el.components.raycaster;
-      if (rc) rc.refreshObjects();
-    });
-  },
-
-  // --- fly tween (the wall/map focus easing) -------------------------------
-  startAnim: function (obj, toPos, toQuat, toScale, onComplete) {
-    this.anim = {
-      obj: obj,
-      fromPos: obj.position.clone(),
-      toPos: toPos.clone(),
-      fromQuat: obj.quaternion.clone(),
-      toQuat: toQuat.clone(),
-      fromScale: obj.scale.clone(),
-      toScale: toScale.clone(),
-      t: 0,
-      dur: Math.max(0.001, this.data.dur / 1000),
-      onComplete: onComplete,
-    };
+    window.FocusStage.refreshRaycasters();
   },
 
   // Registered only while the panel is open (addBehavior in openPanel);
-  // self-deregisters when there is nothing left to do.
+  // self-deregisters once it is closed and home. (The fly in/out itself is
+  // the focus stage's tween.)
   tick: function (time, dt) {
-    const a = this.anim;
-    if (a) {
-      a.t += dt / 1000;
-      let u = Math.min(a.t / a.dur, 1);
-      const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-      a.obj.position.lerpVectors(a.fromPos, a.toPos, e);
-      a.obj.quaternion.copy(a.fromQuat).slerp(a.toQuat, e);
-      a.obj.scale.lerpVectors(a.fromScale, a.toScale, e);
-      if (u >= 1) {
-        const done = a.onComplete;
-        this.anim = null;
-        if (done) done();
-      }
-    }
-    if (this.focused) {
+    if (this.focused && !this.closing) {
       // Held thumbstick = continuous scroll (pull back -> read on).
       if (this.stickY) this.scrollBy(this.stickY * this.data.scrollSpeed * (dt / 1000));
       if (this.scrollDirty) {
@@ -540,7 +508,7 @@ AFRAME.registerComponent("info-terminal", {
       }
       return;
     }
-    if (!this.anim) this.el.sceneEl.removeBehavior(this); // closed: go idle
+    if (!this.focused) this.el.sceneEl.removeBehavior(this); // closed: go idle
   },
 
   remove: function () {
@@ -550,7 +518,9 @@ AFRAME.registerComponent("info-terminal", {
       window.removeEventListener("keydown", this.onWebKey);
     }
     this.detachInputs();
-    this.teardownDim();
+    if (this.flyer) this.flyer.stop();
+    if (this.stage) this.stage.close();
+    if (this.panelTopRestore) this.panelTopRestore();
     if (this.panelEl && this.panelEl.parentNode) {
       this.panelEl.parentNode.removeChild(this.panelEl);
     }

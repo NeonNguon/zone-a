@@ -483,12 +483,13 @@ AFRAME.registerComponent("map-contact-cue", {
 // map-focus — click/select a sphere to reveal its artwork image full-view,
 // with the SAME interaction grammar as the wall's wall-focus (js/zone-b.js):
 //
-//  - VR (in-world): an a-image springs from the sphere's spot to a readable
-//    spot in front of the camera (title shown, rest dimmed by the same
-//    camera-child dark sphere); select it again — or the dimmed space — to
-//    send it back to the sphere and away. Capture-and-restore: the fly-out
-//    returns to the sphere's exact world spot, then the image is removed;
-//    the sphere itself never moves.
+//  - VR (in-world): on the shared focus stage (js/focus-stage.js). An
+//    a-image springs from the sphere's spot to the stage at the visitor's
+//    eye height (title + year beneath, the whole scene dimmed, drawn over
+//    everything and following the rig); select it again — or the dimmed
+//    space — to send it back to the sphere and away. Capture-and-restore: the
+//    fly-out returns to the sphere's exact world spot, then the image is
+//    removed; the sphere itself never moves.
 //  - WEB (desktop/mobile): REUSES the wall's #zoneb-focus blurred overlay —
 //    the full-res picture FLIES in from the sphere's on-screen position
 //    (FLIP), dismissed by clicking the backdrop or pressing Esc.
@@ -497,13 +498,15 @@ AFRAME.registerComponent("map-contact-cue", {
 // respond (focused guard + the dim/overlay occluding them), and the
 // anim/busy guards ignore clicks mid-transition (double-click safe).
 //
-// Tunables: distance / height / dimRadius / dimOpacity / dur / aspect
-// (the revealed picture's w:h, matching the wall tiles' 1.5).
+// Tunables: height (VR picture height at the stage's 1.8 m reference,
+// default 1.1) / dur / aspect (the revealed picture's w:h, matching the wall
+// tiles' 1.5). distance / dimRadius / dimOpacity are no longer read: the focus
+// stage owns distance and dim (FocusStage.config).
 // ----------------------------------------------------------------
 AFRAME.registerComponent("map-focus", {
   schema: {
     distance: { type: "number", default: 1.8 },
-    height: { type: "number", default: 1.4 },
+    height: { type: "number", default: 1.1 }, // VR picture height at 1.8 m
     dimRadius: { type: "number", default: 4 },
     dimOpacity: { type: "number", default: 0.6 },
     dur: { type: "number", default: 450 }, // ms
@@ -515,11 +518,13 @@ AFRAME.registerComponent("map-focus", {
     this.focused = null; // the hit-target entity currently revealed
     this.mode = null; // 'vr' | 'web'
     this.busy = false; // a web fly transition is running
-    this.anim = null; // active VR tween, or null
+    this.stage = null; // the open FocusStage (VR)
+    this.flyer = null; // the stage's tween carrying the reveal (VR)
+    this.vrUI = null; // backing + caption under the stage anchor (VR)
+    this.imgTopRestore = null; // undo for the reveal's on-top drawing (VR)
+    this.closingVR = false; // flying back to the sphere
     this.flyEl = null; // the VR a-image doing the reveal
     this.home = null; // its spawn transform at the sphere { pos, quat, scale }
-    this.dimEl = null; // camera-child dark sphere (VR)
-    this.uiEl = null; // world-anchored title label (VR)
 
     // Web reveal reuses the wall's blurred overlay DOM (index.html).
     this.overlay = document.getElementById("zoneb-focus");
@@ -532,7 +537,7 @@ AFRAME.registerComponent("map-focus", {
     this.onClick = this.onClick.bind(this);
     this.el.addEventListener("click", this.onClick);
     this.onDimClick = () => {
-      if (!this.anim && this.focused && this.mode === "vr") this.dismissVR();
+      if (!this.vrBusy() && this.focused && this.mode === "vr") this.dismissVR();
     };
 
     // Web dismiss: click the blurred backdrop (empty space) or press Esc.
@@ -553,7 +558,7 @@ AFRAME.registerComponent("map-focus", {
   },
 
   onClick: function (e) {
-    if (this.anim || this.busy) return; // ignore clicks mid-transition
+    if (this.vrBusy() || this.busy) return; // ignore clicks mid-transition
     const target = e.target;
     if (!target || target === this.el || !target.classList) return;
     if (!target.classList.contains("clickable")) return;
@@ -580,60 +585,89 @@ AFRAME.registerComponent("map-focus", {
   },
 
   // ================= VR (in-world) path =================
+  // On the shared focus stage (js/focus-stage.js): an a-image springs from
+  // the sphere's spot to the stage — `height` m tall at the stage's 1.8 m
+  // reference distance, centred at the visitor's real eye height — drawn
+  // over everything and pinned there (it follows the rig), with the same
+  // backing + caption strip (title, year) as the wall. Select the picture
+  // again, or the dimmed space, and it flies back down to its sphere and is
+  // removed; the sphere itself never moves.
   focusVR: function (target) {
-    const spherePos = this.targetWorldPos(target);
-
-    // Anchor a spot `distance` m in front of the camera at eye height,
-    // facing the camera (computed once — not head-locked), like wall-focus.
-    const cam = this.cameraEl.object3D;
-    const camPos = cam.getWorldPosition(new THREE.Vector3());
-    const camQuat = cam.getWorldQuaternion(new THREE.Quaternion());
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camQuat);
-    fwd.y = 0;
-    fwd.normalize();
-    const focusPos = camPos.clone().addScaledVector(fwd, this.data.distance);
-    focusPos.y = camPos.y; // eye level
-    const dir = camPos.clone().sub(focusPos).normalize();
-    const faceQuat = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, 0, 1),
-      dir
-    );
+    const FS = window.FocusStage;
+    const stage = FS.open({
+      onDimClick: () => {
+        if (!this.vrBusy()) this.dismissVR();
+      },
+      onClose: () => this.dismissVR(true), // exit-vr: remove at once
+    });
+    if (!stage) {
+      this.mode = null;
+      return;
+    }
+    this.stage = stage;
+    const s = stage.scale;
+    const h = this.data.height; // at the reference distance
+    const w = h * this.data.aspect;
 
     // The revealed picture: the wall's 512 tile texture (Quest-friendly, the
     // same asset the wall tiles show), scene-rooted so world == local.
-    const h = this.data.height;
-    const w = h * this.data.aspect;
     const img = document.createElement("a-image");
     img.setAttribute("src", "web4map-512/" + encodeURIComponent(target.dataset.file));
     img.setAttribute("width", w);
     img.setAttribute("height", h);
-    img.setAttribute("class", "clickable"); // select it again -> dismiss
+    img.setAttribute("class", FS.CLICK_CLASS); // select it again -> dismiss
+    img.addEventListener("click", () => {
+      if (!this.vrBusy()) this.dismissVR();
+    });
     this.el.sceneEl.appendChild(img);
     this.flyEl = img;
 
-    // Spawn AT the sphere (tiny), captured as home for the exact fly-back.
+    // Spawn AT the sphere (tiny, facing the visitor), captured as home for
+    // the exact fly-back.
+    const faceQuat = new THREE.Quaternion();
+    stage.getWorldPose(null, faceQuat);
     const startScale = Math.max(0.05, (this.dataSphereRadius() * 2) / h);
     this.home = {
-      pos: spherePos.clone(),
-      quat: faceQuat.clone(),
+      pos: this.targetWorldPos(target),
+      quat: faceQuat,
       scale: new THREE.Vector3(startScale, startScale, startScale),
     };
     const obj = img.object3D;
     obj.position.copy(this.home.pos);
     obj.quaternion.copy(this.home.quat);
     obj.scale.copy(this.home.scale);
+    this.imgTopRestore = FS.onTop(img, FS.ORDER.image);
 
-    this.buildDim();
-    this.buildLabel(target.getAttribute("data-title") || "", focusPos, faceQuat);
+    // Backing + caption under the anchor, laid out at the reference distance.
+    const root = document.createElement("a-entity");
+    root.setAttribute("scale", `${s} ${s} ${s}`);
+    const panelW = Math.max(w, 1.1) + 0.16;
+    const cap = FS.ui.caption(panelW, {
+      title: target.getAttribute("data-title") || "",
+      year: "2026", // literal constant, matching the wall and the web reveal
+    });
+    const capTop = -h / 2 - 0.02;
+    cap.el.setAttribute("position", `0 ${capTop - cap.height / 2} 0`);
+    const top = h / 2 + 0.08;
+    const bottom = capTop - cap.height - 0.08;
+    const back = FS.ui.backing(panelW, top, bottom);
+    root.appendChild(back);
+    root.appendChild(FS.ui.catcher(panelW, top, bottom)); // panel = laser no-op
+    root.appendChild(cap.el);
+    stage.anchor.appendChild(root);
+    this.vrUI = {
+      cap: cap,
+      restores: [FS.onTop(back, FS.ORDER.backing), FS.onTop(cap.el, FS.ORDER.text)],
+    };
 
     this.focused = target;
-    this.startAnim(
-      obj,
-      focusPos,
-      faceQuat,
-      new THREE.Vector3(1, 1, 1),
-      null
-    );
+    this.flyer = stage.fly(obj, { worldScale: s, dur: this.data.dur });
+    FS.refreshSoon();
+  },
+
+  // True while the picture is flying in or back (clicks wait for it).
+  vrBusy: function () {
+    return !!(this.closingVR || (this.flyer && this.flyer.moving));
   },
 
   // The board's current sphereRadius (fly-out start size follows it).
@@ -642,135 +676,50 @@ AFRAME.registerComponent("map-focus", {
     return board ? board.data.sphereRadius : 0.12;
   },
 
-  dismissVR: function () {
+  dismissVR: function (immediate) {
     const img = this.flyEl;
-    if (!img || !this.home) return;
-    const target = this.focused;
-    const home = this.home;
+    if (!img || !this.home || this.closingVR) return;
+    this.closingVR = true;
 
     // Un-dim immediately; the picture flies back down to its sphere.
-    this.teardownDim();
-    this.teardownLabel();
+    this.teardownStageVR();
 
-    this.startAnim(img.object3D, home.pos, home.quat, home.scale, () => {
+    const finish = () => {
+      if (this.imgTopRestore) this.imgTopRestore();
+      this.imgTopRestore = null;
       if (img.parentNode) img.parentNode.removeChild(img);
       this.flyEl = null;
+      this.flyer = null;
       this.home = null;
       this.focused = null;
       this.mode = null;
-      this.refreshRaycasters();
-    });
-  },
-
-  // --- easing tween (same shape as wall-focus) ------------------------------
-  startAnim: function (obj, toPos, toQuat, toScale, onComplete) {
-    this.anim = {
-      obj: obj,
-      fromPos: obj.position.clone(),
-      toPos: toPos.clone(),
-      fromQuat: obj.quaternion.clone(),
-      toQuat: toQuat.clone(),
-      fromScale: obj.scale.clone(),
-      toScale: toScale.clone(),
-      t: 0,
-      dur: Math.max(0.001, this.data.dur / 1000),
-      onComplete: onComplete,
+      this.closingVR = false;
+      window.FocusStage.refreshSoon();
     };
-  },
-
-  tick: function (time, dt) {
-    const a = this.anim;
-    if (!a) return; // no reveal in flight -> zero per-frame work
-    a.t += dt / 1000;
-    let u = a.t / a.dur;
-    if (u > 1) u = 1;
-    const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; // easeInOutQuad
-    a.obj.position.lerpVectors(a.fromPos, a.toPos, e);
-    a.obj.quaternion.copy(a.fromQuat).slerp(a.toQuat, e);
-    a.obj.scale.lerpVectors(a.fromScale, a.toScale, e);
-    if (u >= 1) {
-      a.obj.position.copy(a.toPos);
-      a.obj.quaternion.copy(a.toQuat);
-      a.obj.scale.copy(a.toScale);
-      const done = a.onComplete;
-      this.anim = null;
-      if (done) done();
+    if (immediate || !this.flyer) {
+      if (this.flyer) this.flyer.stop();
+      finish();
+    } else {
+      this.flyer.back(this.home, this.data.dur, finish);
     }
   },
 
-  // --- dim sphere + label: same construction as wall-focus ------------------
-  buildDim: function () {
-    const s = document.createElement("a-sphere");
-    s.setAttribute("radius", this.data.dimRadius);
-    s.setAttribute(
-      "material",
-      `color: #000000; opacity: ${this.data.dimOpacity}; shader: flat; transparent: true; fog: false; side: back`
-    );
-    s.setAttribute("class", "clickable"); // click empty space -> dismiss
-    this.cameraEl.appendChild(s);
-    s.addEventListener("click", this.onDimClick);
-    this.dimEl = s;
-    requestAnimationFrame(() => this.refreshRaycasters());
-  },
-
-  teardownDim: function () {
-    if (this.dimEl) {
-      this.dimEl.removeEventListener("click", this.onDimClick);
-      if (this.dimEl.parentNode) this.dimEl.parentNode.removeChild(this.dimEl);
-      this.dimEl = null;
+  // Remove the backing + caption and close the stage (dim, anchor, lasers).
+  teardownStageVR: function () {
+    if (this.vrUI) {
+      this.vrUI.restores.reverse().forEach((r) => r());
+      this.vrUI.cap.dispose();
+      this.vrUI = null;
     }
-  },
-
-  buildLabel: function (title, focusPos, faceQuat) {
-    if (!title) return;
-    const ui = document.createElement("a-entity");
-    ui.setAttribute("position", `${focusPos.x} ${focusPos.y} ${focusPos.z}`);
-    const eu = new THREE.Euler().setFromQuaternion(faceQuat, "YXZ");
-    ui.setAttribute(
-      "rotation",
-      `${THREE.MathUtils.radToDeg(eu.x)} ${THREE.MathUtils.radToDeg(
-        eu.y
-      )} ${THREE.MathUtils.radToDeg(eu.z)}`
-    );
-
-    const halfH = this.data.height / 2;
-    const back = document.createElement("a-plane");
-    back.setAttribute("width", 1.1);
-    back.setAttribute("height", 0.28);
-    back.setAttribute("position", `0 ${-(halfH + 0.28)} 0`);
-    back.setAttribute(
-      "material",
-      "color: #000000; opacity: 0.55; shader: flat; transparent: true; fog: false"
-    );
-    ui.appendChild(back);
-
-    const titleEl = document.createElement("a-entity");
-    titleEl.setAttribute("text", {
-      value: title,
-      align: "center",
-      color: "#ffffff",
-      width: 2.2,
-    });
-    titleEl.setAttribute("position", `0 ${-(halfH + 0.28)} 0.02`);
-    ui.appendChild(titleEl);
-
-    this.el.sceneEl.appendChild(ui);
-    this.uiEl = ui;
-  },
-
-  teardownLabel: function () {
-    if (this.uiEl && this.uiEl.parentNode) {
-      this.uiEl.parentNode.removeChild(this.uiEl);
+    if (this.stage) {
+      const st = this.stage;
+      this.stage = null;
+      st.close();
     }
-    this.uiEl = null;
   },
 
   refreshRaycasters: function () {
-    ["rightHand", "leftHand"].forEach(function (id) {
-      const el = document.getElementById(id);
-      const rc = el && el.components && el.components.raycaster;
-      if (rc) rc.refreshObjects();
-    });
+    window.FocusStage.refreshRaycasters();
   },
 
   // ================= Web (HTML overlay) path =================
@@ -897,14 +846,17 @@ AFRAME.registerComponent("map-focus", {
       this.imgEl.style.transition = "none";
       this.imgEl.style.transform = "none";
     }
-    this.teardownDim();
-    this.teardownLabel();
+    this.teardownStageVR();
+    if (this.flyer) this.flyer.stop();
+    this.flyer = null;
+    if (this.imgTopRestore) this.imgTopRestore();
+    this.imgTopRestore = null;
+    this.closingVR = false;
     if (this.cameraEl) this.cameraEl.setAttribute("look-controls", "enabled", true);
     this.focused = null;
     this.mode = null;
     this.busy = false;
     this.home = null;
-    this.anim = null;
     this.flyEl = null;
   },
 });
