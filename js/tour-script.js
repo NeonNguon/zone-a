@@ -35,9 +35,8 @@
 //       a raw spot (x y z) and a facing (0 looks north, -90 east, 90 west,
 //       180 south). Only when nothing else fits.
 //   Either target form may add  look: "#other"  to face another object
-//   instead, and any form  vrHeight: 2.5  to lift a VR visitor that many
-//   metres onto a small platform at that stop (an overview; ignored on a
-//   screen). If a stand is not on walkable floor, the browser console says
+//   instead, and any form  height: 2.5  to lift the visitor that many
+//   metres onto a small platform at that stop (an overview). If a stand is not on walkable floor, the browser console says
 //   so with the stop's id.
 //
 // WHAT HAPPENS — action types:
@@ -343,8 +342,8 @@ window.TourScript = [
     space: "map",
     label: "The map",
     // Where the terminal's jump lands: the map's near edge, looking across.
-    // In VR, lifted 2.5 m onto a platform for an overview (eyes ~4 m up).
-    stand: { target: "#terminal-b", front: 1.2, look: "#terminal-b-far", vrHeight: 2.5 },
+    // Lifted 2.5 m onto a platform for an overview (eyes ~4 m up).
+    stand: { target: "#terminal-b", front: 1.2, look: "#terminal-b-far", height: 2.5 },
     action: { type: "none" },
   },
   {
@@ -352,9 +351,8 @@ window.TourScript = [
     section: "The Lottery of Forgotten Dreams",
     space: "map",
     label: "Places on the map",
-    // The visitor clicks the spheres themselves (in VR, still up on the
-    // platform).
-    stand: { target: "#terminal-b", front: 1.2, look: "#terminal-b-far", vrHeight: 2.5 },
+    // The visitor clicks the spheres themselves, still up on the platform.
+    stand: { target: "#terminal-b", front: 1.2, look: "#terminal-b-far", height: 2.5 },
     action: { type: "spheres", target: "#zone-b-map-board" },
   },
   {

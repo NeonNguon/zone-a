@@ -26,7 +26,7 @@
 //
 // While a focus view is open in VR, the panel drops further
 // (vrDropFocus), clear of the view's own buttons. On a raised stop (a
-// stand's vrHeight, over the map) or one with `vrPrompt: "side"`, it stands
+// stand's height, over the map) or one with `vrPrompt: "side"`, it stands
 // to the LEFT instead (vrSideAngle), near eye level, so the view below is
 // clear. On stops whose action uses the trigger for clicks in the scene
 // (spheres, teleport) it adds a third button, "Next ›".
@@ -361,7 +361,7 @@
   function sideStop() {
     const stop = Tour.state().stop;
     const s = stop && stop.stand;
-    return !!(stop && (stop.vrPrompt === "side" || (s && Number(s.vrHeight) > 0)));
+    return !!(stop && (stop.vrPrompt === "side" || (s && Number(s.height || s.vrHeight) > 0)));
   }
 
   // Ahead of the eyes along the head's yaw, below eye level, tilted back to

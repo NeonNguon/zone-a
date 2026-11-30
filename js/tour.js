@@ -55,7 +55,8 @@
 // TUNABLES (Tour.config, live from the console):
 //   travel     "fade"  how the tour moves you between stops
 //   fadeMs     450     each way, ms
-//   vrPlatformRadius 0.75  the platform under a raised VR visitor (below)
+//   vrPlatformRadius 0.75  the platform under a raised visitor (below)
+//   raisedPitch 25     on a screen, degrees the view tilts down there
 //   nearEnough 0.3     metres: a stop this close in the same space is not
 //                      travelled to (no fade)
 // ================================================================
@@ -71,6 +72,7 @@
       fadeMs: 450,
       nearEnough: 0.3,
       vrPlatformRadius: 0.75,
+      raisedPitch: 25,
     },
     actions: {},
     travelModes: {},
@@ -360,15 +362,16 @@
 
   // After every move: the clamp on and seeded at the new spot, the way the
   // existing teleports leave it — or parked on the map, which is not walkable.
-  // ---- raised stops (VR only) ------------------------------------------------
-  // A stand's `vrHeight` lifts a VR visitor that many metres at that stop,
-  // onto a small dark platform (so there is something solid underfoot), for
-  // an overview — the floor map. Done inside the fade like every move; on a
-  // screen it is ignored. Every other stop, leaving VR, and Tour.stop() put
-  // the visitor back on the floor.
+  // ---- raised stops ---------------------------------------------------------
+  // A stand's `height` lifts the visitor that many metres at that stop, onto
+  // a small dark platform (so there is something solid underfoot), for an
+  // overview — the floor map. In VR and on a screen alike. Done inside the
+  // fade like every move. Every other stop and Tour.stop() put the visitor
+  // back on the floor. (`vrHeight`, its first name, still works.)
   function vrHeightOf(stop) {
     const s = stop && stop.stand;
-    return inVR() && s && Number(s.vrHeight) > 0 ? Number(s.vrHeight) : 0;
+    const h = s ? Number(s.height != null ? s.height : s.vrHeight) : 0;
+    return h > 0 ? h : 0;
   }
   function rigY() {
     const rig = document.getElementById("rig");
@@ -413,6 +416,28 @@
     const rig = document.getElementById("rig");
     if (rig) rig.object3D.position.y = 0;
     hidePlatform();
+    levelView();
+  }
+
+  // ON A SCREEN the view is also tilted down onto what is below
+  // (Tour.config.raisedPitch) on a raised stop, and levelled again after.
+  // In VR the head does that itself.
+  let pitched = false;
+  function lookControls() {
+    const cam = document.getElementById("camera");
+    return cam && cam.components && cam.components["look-controls"];
+  }
+  function pitchView() {
+    const lc = lookControls();
+    if (inVR() || !lc || !lc.pitchObject) return;
+    lc.pitchObject.rotation.x = THREE.MathUtils.degToRad(-Tour.config.raisedPitch);
+    pitched = true;
+  }
+  function levelView() {
+    if (!pitched) return;
+    pitched = false;
+    const lc = lookControls();
+    if (lc && lc.pitchObject && !inVR()) lc.pitchObject.rotation.x = 0;
   }
 
   function settleCollision(spaceName) {
@@ -450,8 +475,13 @@
       if (st) {
         if (h) st.pos.y = h; // TeleportRig.go puts the rig at this height
         TeleportRig.go(st.pos, st.face);
-        if (h) showPlatform(st.pos);
-        else hidePlatform();
+        if (h) {
+          showPlatform(st.pos);
+          pitchView();
+        } else {
+          hidePlatform();
+          levelView();
+        }
       } else if (!h) toFloor();
       else if (plan.from !== plan.to) {
         console.warn("[tour] stop '" + plan.stop.id + "' changes space but has no stand");
@@ -661,7 +691,7 @@
     }
     stopAction();
     token++;
-    // Raised over the map (VR): back down to the floor, inside a short fade.
+    // Raised over the map: back down to the floor, inside a short fade.
     if (platform && platform.visible) {
       if (!ScreenFade.dip(toFloor, 300, 300)) toFloor();
     }
@@ -772,7 +802,8 @@
       if (!Tour.active || Tour.traveling) return;
       const h = Tour.handler;
       const stop = current();
-      // A raised stop: up onto the platform on entering VR, down on leaving.
+      // A raised stop: the head's height inside the rig changes with the mode,
+      // so stand the visitor on the platform again.
       const want = vrHeightOf(stop);
       if (want) {
         const st = Tour.resolveStand(stop, true);
