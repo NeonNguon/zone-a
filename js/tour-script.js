@@ -413,8 +413,9 @@ window.TourScript = [
     section: "The end",
     space: "main",
     label: "The end",
-    // In front of the End terminal, beside the foyer guide.
-    stand: { target: "#end-terminal", front: 1.6 },
+    // Back where the exhibition started (the same spot and facing as the
+    // first stop), with the End terminal ahead to the left, by the guide.
+    stand: { target: "#exhibition-title", front: 3.5 },
     action: { type: "none" },
   },
 ];
