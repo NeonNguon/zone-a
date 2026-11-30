@@ -19,6 +19,8 @@
 //                                        where the visitor stands (below)
 //     action: { type: "wall", target: "#zone-b-wall", count: 6 },
 //                                        what happens there (below)
+//     skipPoint: true,                   optional: "Skip section" also
+//                                        stops here, mid-section
 //   },
 //
 // WHERE THE VISITOR STANDS — always worked out from an object, at the moment
@@ -331,6 +333,8 @@ window.TourScript = [
     section: "The Lottery of Forgotten Dreams",
     space: "main",
     label: "To the map",
+    // "Skip section" in the park stops here, before going on to the cinema.
+    skipPoint: true,
     // In front of the terminal beside the statement. The visitor clicks it
     // (trigger in VR) and its own jump takes them onto the map.
     stand: { target: "#terminal-a", front: 1.6 },

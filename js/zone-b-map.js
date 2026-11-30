@@ -140,6 +140,19 @@ AFRAME.registerComponent("map-board", {
     this.placements = null; // [{x, z, id, file, title, color}] local frame
     this.built = false;
 
+    // POINTED-AT HIGHLIGHT. The ray on a sphere (a laser, or the mouse)
+    // makes it grow and puts a bright ring round it — the far ones are
+    // small, and easy to miss without it. Delegated: the cursor's
+    // mouseenter / mouseleave bubble up from the hit targets.
+    this.hoverCount = {}; // target index -> rays on it (two lasers)
+    this.halos = {}; // target index -> ring mesh
+    this._cam = new THREE.Vector3();
+    this.nextHitSize = 0;
+    this.onHoverIn = (e) => this.hover(e.target, 1);
+    this.onHoverOut = (e) => this.hover(e.target, -1);
+    this.el.addEventListener("mouseenter", this.onHoverIn);
+    this.el.addEventListener("mouseleave", this.onHoverOut);
+
     // Fetch the sidecar (bbox + points) and title manifest once, then build.
     // The manifest is best-effort (falls back to ""): the map must not break
     // without it.
@@ -299,6 +312,7 @@ AFRAME.registerComponent("map-board", {
       t.setAttribute("position", `${p.x} ${y} ${p.z}`);
       t.setAttribute("class", "clickable");
       t.dataset.file = p.file; // reveal image, chosen by ID
+      t.dataset.index = String(this.targets.length);
       t.dataset.color = p.color;
       t.setAttribute("data-title", p.title);
       const mesh = new THREE.Mesh(this.hitGeo, this.hitMat);
@@ -327,6 +341,7 @@ AFRAME.registerComponent("map-board", {
     this.planeEl = null;
     this.targets.forEach((t) => t.parentNode && t.parentNode.removeChild(t));
     this.targets = [];
+    if (this.halos) this.clearHighlights();
     if (this.sphereGroup) this.el.removeObject3D("spheres");
     this.sphereGroup = null;
     if (this.sphereGeo) this.sphereGeo.dispose();
@@ -339,8 +354,99 @@ AFRAME.registerComponent("map-board", {
   },
 
   remove: function () {
+    this.el.removeEventListener("mouseenter", this.onHoverIn);
+    this.el.removeEventListener("mouseleave", this.onHoverOut);
     this.teardown();
   },
+
+  // ---- pointed-at highlight --------------------------------------------------
+  hover: function (target, delta) {
+    if (!target || !target.dataset || target.dataset.index == null) return;
+    const i = Number(target.dataset.index);
+    const n = Math.max(0, (this.hoverCount[i] || 0) + delta);
+    this.hoverCount[i] = n;
+    this.setHighlight(i, n > 0);
+  },
+
+  setHighlight: function (i, on) {
+    const sphere = this.sphereGroup && this.sphereGroup.children[i];
+    if (!sphere) return;
+    const r = this.data.sphereRadius;
+    sphere.scale.setScalar(on ? r * 1.8 : r);
+    if (on && !this.halos[i]) {
+      // The exhibition's yellow, edged in near-black so it reads on the
+      // pale map and against the dark surround alike.
+      if (!this.haloGeo) {
+        this.haloGeo = new THREE.RingGeometry(2.3, 3.0, 40);
+        this.haloEdgeGeo = new THREE.RingGeometry(2.0, 3.4, 40);
+        const mat = (c) =>
+          new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, toneMapped: false });
+        this.haloMat = mat(0xffc400);
+        this.haloEdgeMat = mat(0x111111);
+      }
+      const halo = new THREE.Group();
+      const edge = new THREE.Mesh(this.haloEdgeGeo, this.haloEdgeMat);
+      edge.position.z = -0.01; // just behind the yellow
+      halo.add(edge, new THREE.Mesh(this.haloGeo, this.haloMat));
+      halo.scale.setScalar(r);
+      halo.position.copy(sphere.position);
+      this.sphereGroup.add(halo);
+      this.halos[i] = halo;
+    } else if (!on && this.halos[i]) {
+      this.sphereGroup.remove(this.halos[i]);
+      delete this.halos[i];
+    }
+  },
+
+  clearHighlights: function () {
+    Object.keys(this.halos).forEach((i) => this.setHighlight(Number(i), false));
+    this.hoverCount = {};
+  },
+
+  shown: function () {
+    for (let o = this.el.object3D; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  },
+
+  tick: function (t) {
+    if (!this.built) return;
+    if (!this.shown()) {
+      if (Object.keys(this.halos).length) this.clearHighlights();
+      return;
+    }
+    const cam = this.el.sceneEl.camera;
+    if (!cam) return;
+    cam.getWorldPosition(this._cam);
+    // The rings face the eyes (lookAt takes a WORLD point) and, like the hit
+    // targets, keep about the same size in view however far away they are.
+    const world = this._cam.clone();
+    this.el.object3D.worldToLocal(this._cam);
+    const ringK = Math.tan(THREE.MathUtils.degToRad(this.ringAngle)) / 3.4;
+    Object.keys(this.halos).forEach((i) => {
+      const h = this.halos[i];
+      h.lookAt(world);
+      const d = this._cam.distanceTo(h.position);
+      h.scale.setScalar(Math.max(this.data.sphereRadius, d * ringK));
+    });
+    // FAR ONES ARE AS EASY TO HIT AS NEAR ONES: each hit target grows with
+    // its distance, to about the same angle in view (hitAngle), never below
+    // its own size. A few times a second is plenty.
+    if (t < this.nextHitSize) return;
+    this.nextHitSize = t + 200;
+    const r = this.data.sphereRadius;
+    const k = Math.tan(THREE.MathUtils.degToRad(this.hitAngle));
+    this.targets.forEach((el) => {
+      const hit = el.getObject3D("hit");
+      if (!hit) return;
+      const d = this._cam.distanceTo(el.object3D.position);
+      hit.scale.setScalar(Math.max(r * 2.5, d * k));
+    });
+  },
+
+  // Half-angles (deg) a sphere's hit target, and its ring when pointed at,
+  // cover in view, however far away it is.
+  hitAngle: 1.6,
+  ringAngle: 2.2,
 });
 
 // ----------------------------------------------------------------

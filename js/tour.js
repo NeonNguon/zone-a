@@ -658,8 +658,10 @@
     if (Tour.traveling) return;
     const all = list();
     const here = all[Tour.index];
+    // The first stop of the next section — or an earlier stop marked
+    // `skipPoint: true` (a place Skip also stops at, within a section).
     let j = Tour.index + 1;
-    while (j < all.length && here && all[j].section === here.section) j++;
+    while (j < all.length && here && all[j].section === here.section && !all[j].skipPoint) j++;
     goTo(j);
   };
 
