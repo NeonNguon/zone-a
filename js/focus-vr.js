@@ -75,6 +75,8 @@
   let disposables = []; // three objects to dispose on close
 
   const CLICK = () => window.FocusStage.CLICK_CLASS;
+  // A button / the × box: clickable AND marked a control (js/focus-stage.js).
+  const CONTROL = () => CLICK() + " " + window.FocusStage.CONTROL_CLASS;
   const ORDER = () => window.FocusStage.ORDER;
 
   function onTop(el, order) {
@@ -108,7 +110,7 @@
       ctx.fillText(text, w / 2, h / 2 + 2);
     }
     const p = canvasPlane(BTN_W, BTN_H, draw);
-    p.el.setAttribute("class", CLICK());
+    p.el.setAttribute("class", CONTROL());
     p.el.addEventListener("click", onClick);
     p.el.addEventListener("mouseenter", function () {
       hover++;
@@ -225,7 +227,7 @@
       const x = -rowW / 2 + BTN_W / 2 + i * (BTN_W + BTN_GAP);
       b.el.setAttribute("position", `${x} ${BTN_Y} 0.02`);
       rootEl.appendChild(b.el);
-      imageStateEls.push({ el: b.el, cls: CLICK() });
+      imageStateEls.push({ el: b.el, cls: CONTROL() });
       onTop(b.el, ORDER().control);
     });
 
@@ -300,7 +302,7 @@
       ctx.lineTo(m, h - m);
       ctx.stroke();
     });
-    close.el.setAttribute("class", CLICK());
+    close.el.setAttribute("class", CONTROL());
     close.el.setAttribute(
       "position",
       `${CARD_MAX_W / 2 - 0.05 - CLOSE_SIZE / 2} ${cardH / 2 - 0.05 - CLOSE_SIZE / 2} 0.01`

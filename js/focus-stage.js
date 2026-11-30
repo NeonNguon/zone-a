@@ -59,10 +59,16 @@
 //   FocusStage.ORDER  { dim, backing, image, control, text, laser }
 //   FocusStage.CLICK_CLASS  "focus-clickable" — the class the lasers target
 //                           while a stage is open.
+//   FocusStage.CONTROL_CLASS  "focus-control" — also on every button / ×
+//                           (ui.button sets it): what is a control.
 // ================================================================
 (function () {
   const REF_DISTANCE = 1.8;
   const CLICK_CLASS = "focus-clickable";
+  // Marks the CONTROLS among the focus content (buttons, the × box), as
+  // against the picture, the card, the catcher and the dim: during the
+  // guided tour a trigger on anything else is its "Next" (js/tour-ui.js).
+  const CONTROL_CLASS = "focus-control";
   const HANDS = ["rightHand", "leftHand"];
   const ORDER = {
     dim: 1000,
@@ -626,7 +632,7 @@
       ctx.fillText(text, w / 2, h / 2 + 2);
     }
     const p = canvasPlane(wM, hM, draw);
-    p.el.setAttribute("class", CLICK_CLASS);
+    p.el.setAttribute("class", CLICK_CLASS + " " + CONTROL_CLASS);
     p.el.addEventListener("click", function () {
       if (enabled) onClick();
     });
@@ -706,6 +712,7 @@
     config: config,
     ORDER: ORDER,
     CLICK_CLASS: CLICK_CLASS,
+    CONTROL_CLASS: CONTROL_CLASS,
     REF_DISTANCE: REF_DISTANCE,
     open: open,
     onTop: onTop,
