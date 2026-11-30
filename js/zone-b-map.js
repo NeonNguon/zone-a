@@ -372,17 +372,24 @@ AFRAME.registerComponent("map-board", {
     const sphere = this.sphereGroup && this.sphereGroup.children[i];
     if (!sphere) return;
     const r = this.data.sphereRadius;
-    sphere.scale.setScalar(on ? r * 1.8 : r);
+    sphere.scale.setScalar(on ? r * 1.5 : r);
     if (on && !this.halos[i]) {
-      // The exhibition's yellow, edged in near-black so it reads on the
-      // pale map and against the dark surround alike.
+      // A thin ring in the exhibition's yellow, with a faint dark edge so it
+      // still reads on the pale map.
       if (!this.haloGeo) {
-        this.haloGeo = new THREE.RingGeometry(2.3, 3.0, 40);
-        this.haloEdgeGeo = new THREE.RingGeometry(2.0, 3.4, 40);
-        const mat = (c) =>
-          new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, toneMapped: false });
-        this.haloMat = mat(0xffc400);
-        this.haloEdgeMat = mat(0x111111);
+        this.haloGeo = new THREE.RingGeometry(2.75, 3.1, 48);
+        this.haloEdgeGeo = new THREE.RingGeometry(2.6, 3.25, 48);
+        const mat = (c, a) =>
+          new THREE.MeshBasicMaterial({
+            color: c,
+            side: THREE.DoubleSide,
+            toneMapped: false,
+            transparent: true,
+            opacity: a,
+            depthWrite: false,
+          });
+        this.haloMat = mat(0xffc400, 0.85);
+        this.haloEdgeMat = mat(0x111111, 0.35);
       }
       const halo = new THREE.Group();
       const edge = new THREE.Mesh(this.haloEdgeGeo, this.haloEdgeMat);
@@ -421,7 +428,7 @@ AFRAME.registerComponent("map-board", {
     // targets, keep about the same size in view however far away they are.
     const world = this._cam.clone();
     this.el.object3D.worldToLocal(this._cam);
-    const ringK = Math.tan(THREE.MathUtils.degToRad(this.ringAngle)) / 3.4;
+    const ringK = Math.tan(THREE.MathUtils.degToRad(this.ringAngle)) / 3.25;
     Object.keys(this.halos).forEach((i) => {
       const h = this.halos[i];
       h.lookAt(world);
@@ -446,7 +453,7 @@ AFRAME.registerComponent("map-board", {
   // Half-angles (deg) a sphere's hit target, and its ring when pointed at,
   // cover in view, however far away it is.
   hitAngle: 1.6,
-  ringAngle: 2.2,
+  ringAngle: 1.5,
 });
 
 // ----------------------------------------------------------------
