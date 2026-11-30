@@ -366,6 +366,9 @@ window.TourScript = [
     section: "The Lottery of Forgotten Dreams",
     space: "main",
     label: "Onwards",
+    // "Skip section" from the map stops here too: his second line is the
+    // way on to the cinema, and should not be skipped past.
+    skipPoint: true,
     // East of him: his arrows to the cinema run west, away from you.
     stand: { target: "#guide-avatar-a", distance: 2.2, bearing: 90 },
     action: { type: "guide", target: "#guide-avatar-a", line: "done" },
