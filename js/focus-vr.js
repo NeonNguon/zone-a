@@ -148,17 +148,20 @@
     return out;
   }
 
-  // A button: rounded dark pill with a centred label.
+  // A button: rounded dark pill with a centred label. It lights up while a
+  // laser is on it (mouseenter/mouseleave from the cursor), so the visitor
+  // sees what the trigger will press.
   function button(label, onClick) {
     let text = label;
+    let hover = 0; // lasers currently on it (both hands may be)
     function draw(ctx, w, h) {
-      roundRect(ctx, 2, 2, w - 4, h - 4, h / 2 - 2);
-      ctx.fillStyle = "#2a2a2a";
+      roundRect(ctx, 4, 4, w - 8, h - 8, h / 2 - 4);
+      ctx.fillStyle = hover ? "#4a4a4a" : "#2a2a2a";
       ctx.fill();
-      ctx.strokeStyle = "#5a5a5a";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = hover ? "#ffc400" : "#5a5a5a";
+      ctx.lineWidth = hover ? 7 : 3;
       ctx.stroke();
-      ctx.fillStyle = "#eaeaea";
+      ctx.fillStyle = hover ? "#ffffff" : "#eaeaea";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       fitFont(ctx, text, SMALL_PX, 500, w - 40);
@@ -167,6 +170,14 @@
     const p = canvasPlane(BTN_W, BTN_H, draw);
     p.el.setAttribute("class", CLICK());
     p.el.addEventListener("click", onClick);
+    p.el.addEventListener("mouseenter", function () {
+      hover++;
+      p.redraw(draw);
+    });
+    p.el.addEventListener("mouseleave", function () {
+      hover = Math.max(0, hover - 1);
+      p.redraw(draw);
+    });
     p.setLabel = function (t) {
       text = t;
       p.redraw(draw);
@@ -208,8 +219,7 @@
     rootEl.setAttribute("scale", `${stage.scale} ${stage.scale} ${stage.scale}`);
     imageStateEls = [];
 
-    // Backing: one dark panel behind picture + strip. A laser no-op, so
-    // pointing at the panel never falls through to the dim.
+    // Backing: one dark panel behind picture + strip (looks only).
     const backing = document.createElement("a-plane");
     backing.setAttribute("width", PANEL_W);
     backing.setAttribute("height", BACK_TOP - BACK_BOTTOM);
@@ -218,10 +228,22 @@
       "material",
       "color: #111111; shader: flat; opacity: 0.96; transparent: true; fog: false"
     );
-    backing.setAttribute("class", CLICK());
     rootEl.appendChild(backing);
-    imageStateEls.push({ el: backing, cls: CLICK() });
+    imageStateEls.push({ el: backing, cls: null });
     onTop(backing, ORDER().backing);
+
+    // The laser no-op behind the whole panel: an invisible plane 0.1 m back,
+    // so pointing anywhere on the panel never falls through to the dim (which
+    // would close the view), while every control sits clearly in front of it
+    // and always wins the hit.
+    const catcher = document.createElement("a-plane");
+    catcher.setAttribute("width", PANEL_W);
+    catcher.setAttribute("height", BACK_TOP - BACK_BOTTOM);
+    catcher.setAttribute("position", `0 ${(BACK_TOP + BACK_BOTTOM) / 2} -0.1`);
+    catcher.setAttribute("material", "visible: false");
+    catcher.setAttribute("class", CLICK());
+    rootEl.appendChild(catcher);
+    imageStateEls.push({ el: catcher, cls: CLICK() });
 
     // The picture — the same preloaded asset, by id.
     const img = document.createElement("a-image");
@@ -261,7 +283,7 @@
     const rowW = buttons.length * BTN_W + (buttons.length - 1) * BTN_GAP;
     buttons.forEach(function (b, i) {
       const x = -rowW / 2 + BTN_W / 2 + i * (BTN_W + BTN_GAP);
-      b.el.setAttribute("position", `${x} ${BTN_Y} 0`);
+      b.el.setAttribute("position", `${x} ${BTN_Y} 0.02`);
       rootEl.appendChild(b.el);
       imageStateEls.push({ el: b.el, cls: CLICK() });
       onTop(b.el, ORDER().control);
