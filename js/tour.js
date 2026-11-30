@@ -714,9 +714,15 @@
     Tour.index = -1;
     unlock();
     ui("show", false);
+    // The End terminal is mentioned only if it is there (it appears once
+    // all three works have been visited: a skipped section can mean not).
+    const endEl = document.getElementById("end-terminal");
+    const endShown = !!(endEl && endEl.object3D.visible);
     ui(
       "message",
-      opts.completed
+      opts.completed && !endShown
+        ? "That was the last stop. You can now explore freely."
+        : opts.completed
         ? inVR()
           ? "That was the last stop. You can now explore freely, or point at the End terminal in front of you and pull the trigger to leave the exhibition."
           : "That was the last stop. You can now explore freely or click the End terminal in front of you to leave the exhibition."
