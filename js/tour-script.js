@@ -55,15 +55,249 @@
 //   { type: "film", target: "#zone-c" }
 //       the first Next starts the film, the next one ends the tour
 //
-// ids starting with # are the ids in index.html.
+// ids starting with # are the ids in index.html. Stops of one section must
+// carry exactly the same section name, and follow one another.
 // ================================================================
 window.TourScript = [
+  // ---- Welcome ----------------------------------------------------------
   {
     id: "welcome",
     section: "Welcome",
     space: "main",
     label: "Welcome",
+    // The spawn point, facing the floating title card.
     stand: { target: "#exhibition-title", front: 3.5 },
     action: { type: "none" },
+  },
+  {
+    id: "guide",
+    section: "Welcome",
+    space: "main",
+    label: "The guide",
+    // South-south-east of him: he and the start of his arrows (through the
+    // doorway behind him, to Zone A) are in front of you.
+    stand: { target: "#guide-avatar", distance: 2.2, bearing: 160 },
+    action: { type: "guide", target: "#guide-avatar", line: "first" },
+  },
+
+  // ---- All the Places I Have Lived (the apartment building) ---------------
+  {
+    id: "building",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "The apartment building",
+    // On the landing side of him, looking down the corridor past him: his
+    // arrows run away from you towards the first apartment.
+    stand: { target: "#guide-avatar-b", distance: 2.2, bearing: 210 },
+    action: { type: "guide", target: "#guide-avatar-b", line: "first" },
+  },
+  {
+    id: "about-a",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "About this work",
+    stand: { target: "#info-terminal-a", front: 1.5 },
+    action: { type: "info", target: "#info-terminal-a" },
+  },
+  {
+    id: "picture-1",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL1", // apartment 1
+    stand: { target: "#atpihl-1", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-1", reveal: false },
+  },
+  {
+    id: "picture-2",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL2", // apartment 1
+    stand: { target: "#atpihl-2", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-2", reveal: false },
+  },
+  {
+    id: "picture-3",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL3", // apartment 1
+    stand: { target: "#atpihl-3", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-3", reveal: false },
+  },
+  {
+    id: "picture-4",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL4.v2", // apartment 2
+    stand: { target: "#atpihl-4", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-4", reveal: false },
+  },
+  {
+    id: "picture-5",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL5", // apartment 2
+    stand: { target: "#atpihl-5", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-5", reveal: false },
+  },
+  {
+    id: "picture-6",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL6", // apartment 2
+    stand: { target: "#atpihl-6", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-6", reveal: false },
+  },
+  {
+    id: "picture-7",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL7", // apartment 3
+    stand: { target: "#atpihl-7", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-7", reveal: false },
+  },
+  {
+    id: "picture-8",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL8", // apartment 3
+    stand: { target: "#atpihl-8", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-8", reveal: false },
+  },
+  {
+    id: "picture-9",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "ATPIHL9", // apartment 3
+    stand: { target: "#atpihl-9", front: 1.6 },
+    action: { type: "picture", target: "#atpihl-9", reveal: false },
+  },
+  {
+    id: "back-to-hall",
+    section: "All the Places I Have Lived",
+    space: "corridor",
+    label: "Back to the hall",
+    // Deeper in the corridor than him, looking back towards the landing:
+    // his arrows home run away from you, past him.
+    stand: { target: "#guide-avatar-b", distance: 2.2, bearing: 330 },
+    action: { type: "guide", target: "#guide-avatar-b", line: "done" },
+  },
+
+  // ---- The Lottery of Forgotten Dreams (the park, then the map) -------------
+  {
+    id: "welcome-back",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "Welcome back",
+    // West of him: his arrows run east, away from you, to the park.
+    stand: { target: "#guide-avatar", distance: 2.2, bearing: 250 },
+    action: { type: "guide", target: "#guide-avatar", line: "back" },
+  },
+  {
+    id: "park",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "The park",
+    // At the end of the foyer guide's arrows, facing the park guide; his own
+    // arrows run on east, to the wall.
+    stand: { target: "#guide-avatar-a", distance: 1.8, bearing: 270 },
+    action: { type: "guide", target: "#guide-avatar-a", line: "first" },
+  },
+  {
+    id: "about-b",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "About this work",
+    // Where his arrows end.
+    stand: { target: "#info-terminal-b", front: 1.6 },
+    action: { type: "info", target: "#info-terminal-b" },
+  },
+  {
+    id: "wall",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "The wall",
+    // Far enough back to take in the whole wall.
+    stand: { target: "#zone-b-wall", front: 9 },
+    action: { type: "wall", target: "#zone-b-wall", count: 6 },
+  },
+  {
+    id: "ticket",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "Ticket 485496",
+    stand: { target: "#info-terminal-d", front: 1.6 },
+    action: { type: "info", target: "#info-terminal-d" },
+  },
+  {
+    id: "triptych",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "The triptych",
+    stand: { target: "#zone-b-triptych-stack", front: 3.5 },
+    action: { type: "wall", target: "#zone-b-triptych" },
+  },
+  {
+    id: "lottery",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "The lottery animation",
+    // In front of the screen, well inside the area where it plays.
+    stand: { target: "#lottery-screen", front: 7 },
+    action: { type: "none" },
+  },
+  {
+    id: "map",
+    section: "The Lottery of Forgotten Dreams",
+    space: "map",
+    label: "The map",
+    // Where the map terminal lands you: its near edge, looking across it.
+    stand: { target: "#terminal-b", front: 1.2, look: "#terminal-b-far" },
+    action: { type: "none" },
+  },
+  {
+    id: "map-places",
+    section: "The Lottery of Forgotten Dreams",
+    space: "map",
+    label: "Places on the map",
+    stand: { target: "#terminal-b", front: 1.2, look: "#terminal-b-far" },
+    action: { type: "map", target: "#zone-b-map-board", count: 5 },
+  },
+  {
+    id: "onwards",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "Onwards",
+    // East of him: his arrows to the cinema run west, away from you.
+    stand: { target: "#guide-avatar-a", distance: 2.2, bearing: 90 },
+    action: { type: "guide", target: "#guide-avatar-a", line: "done" },
+  },
+
+  // ---- Go East, Young Man (the cinema) -------------------------------------
+  {
+    id: "cinema",
+    section: "Go East, Young Man",
+    space: "main",
+    label: "The cinema",
+    // Out in the room from him, so he stands against the wall, not the screen.
+    stand: { target: "#guide-avatar-c", distance: 2.2, bearing: 60 },
+    action: { type: "guide", target: "#guide-avatar-c", line: "first" },
+  },
+  {
+    id: "about-c",
+    section: "Go East, Young Man",
+    space: "main",
+    label: "About this film",
+    stand: { target: "#info-terminal-c", front: 1.5 },
+    action: { type: "info", target: "#info-terminal-c" },
+  },
+  {
+    id: "film",
+    section: "Go East, Young Man",
+    space: "main",
+    label: "The film",
+    // On the screen's centre line, 8.5 m back (where the park guide's arrows
+    // end).
+    stand: { target: "#zone-c", distance: 8.5, bearing: 90 },
+    action: { type: "film", target: "#zone-c" },
   },
 ];
