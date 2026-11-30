@@ -122,6 +122,10 @@ AFRAME.registerComponent("teleport-terminal", {
     hitScale: { type: "number", default: 2.2 }, // hit box vs screen size
     // Wayfinding accent + beacon (return terminals). accent "" = plain terminal.
     accent: { type: "color", default: "" }, // bright "way home" colour (screen + beacon)
+    // Image screens: a bold frame in this colour over the picture (e.g. the
+    // terminals' yellow, so a map screen still reads as a teleport). "" keeps
+    // the thin blue-grey frame.
+    frame: { type: "color", default: "" },
     beacon: { type: "boolean", default: false }, // raise a tall marker above it
     beaconHeight: { type: "number", default: 3.0 }, // pillar height above floor (m)
     beaconWidth: { type: "number", default: 0.12 }, // pillar cross-section (m)
@@ -312,9 +316,17 @@ AFRAME.registerComponent("teleport-terminal", {
   drawCrop: function (img, sx, sy, sw, sh) {
     const ctx = this.canvas.getContext("2d");
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, this.canvas.width, this.canvas.height);
-    // Keep the thin frame over the picture so both terminals share a face.
-    ctx.strokeStyle = "#3a4a66";
-    ctx.strokeRect(10.5, 10.5, this.canvas.width - 21, this.canvas.height - 21);
+    if (this.data.frame) {
+      // Bold coloured frame: 22px band hugging the screen's edge.
+      ctx.strokeStyle = this.data.frame;
+      ctx.lineWidth = 22;
+      ctx.strokeRect(11, 11, this.canvas.width - 22, this.canvas.height - 22);
+      ctx.lineWidth = 1;
+    } else {
+      // Keep the thin frame over the picture so both terminals share a face.
+      ctx.strokeStyle = "#3a4a66";
+      ctx.strokeRect(10.5, 10.5, this.canvas.width - 21, this.canvas.height - 21);
+    }
     this.screenTex.needsUpdate = true;
   },
 
