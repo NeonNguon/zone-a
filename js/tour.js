@@ -360,6 +360,16 @@
     if (to !== "main") space(to).enter();
   }
 
+  // A stop with `clearArrows: true` takes every guide's arrows off the floor
+  // on arrival (at full black, so they are simply gone): their own dismiss,
+  // so they stay gone. Otherwise the tour leaves arrows to their own rules.
+  function clearArrows() {
+    document.querySelectorAll("[guide-arrows]").forEach(function (el) {
+      const a = el.components && el.components["guide-arrows"];
+      if (a) a.dismiss();
+    });
+  }
+
   // After every move: the clamp on and seeded at the new spot, the way the
   // existing teleports leave it — or parked on the map, which is not walkable.
   // ---- raised stops ---------------------------------------------------------
@@ -488,6 +498,7 @@
       }
       switchSpace(plan.from, plan.to);
       settleCollision(plan.to);
+      if (plan.stop.clearArrows) clearArrows();
       ui("place");
       emit("tourarrive", { stop: plan.stop });
       done();
@@ -706,7 +717,9 @@
     ui(
       "message",
       opts.completed
-        ? "That was the last stop. You can now explore freely or click the End terminal in front of you to leave the exhibition."
+        ? inVR()
+          ? "That was the last stop. You can now explore freely, or point at the End terminal in front of you and pull the trigger to leave the exhibition."
+          : "That was the last stop. You can now explore freely or click the End terminal in front of you to leave the exhibition."
         : "You can now explore freely."
     );
     emit("tourend", { completed: !!opts.completed });

@@ -21,6 +21,8 @@
 //                                        what happens there (below)
 //     skipPoint: true,                   optional: "Skip section" also
 //                                        stops here, mid-section
+//     clearArrows: true,                 optional: take every guide's
+//                                        arrows off the floor on arrival
 //   },
 //
 // WHERE THE VISITOR STANDS — always worked out from an object, at the moment
@@ -416,6 +418,8 @@ window.TourScript = [
     // Back where the exhibition started (the same spot and facing as the
     // first stop), with the End terminal ahead to the left, by the guide.
     stand: { target: "#exhibition-title", front: 3.5 },
+    // No more pink arrows on the foyer floor from here on.
+    clearArrows: true,
     action: { type: "none" },
   },
 ];
