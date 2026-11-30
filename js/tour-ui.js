@@ -471,7 +471,7 @@
       msgTimer = setTimeout(function () {
         dom.msg.hidden = true;
       }, 700);
-    }, Tour.config.messageMs);
+    }, messageTime(text));
   }
 
   function clearToast() {
@@ -487,23 +487,41 @@
     const camEl = document.getElementById("camera");
     if (!camEl || !window.FocusStage) return;
     const ui = window.FocusStage.ui;
-    const plane = ui.canvasPlane(1.4, 0.12, function (ctx, w, h) {
+    // Wrapped to the panel's width: a long message gets more lines.
+    const W = 1.4;
+    const LINE = 62; // px per line at 46 px type
+    const measure = document.createElement("canvas").getContext("2d");
+    measure.font = "500 46px " + ui.FONT;
+    const lines = ui.wrap(measure, text, W * ui.PX - 140);
+    const H = (lines.length * LINE + 50) / ui.PX;
+    const plane = ui.canvasPlane(W, H, function (ctx, w, h) {
       ctx.font = "500 46px " + ui.FONT;
-      const tw = Math.min(w - 8, ctx.measureText(text).width + 90);
-      ui.roundRect(ctx, (w - tw) / 2, 4, tw, h - 8, (h - 8) / 2);
+      let tw = 0;
+      lines.forEach(function (l) {
+        tw = Math.max(tw, ctx.measureText(l).width);
+      });
+      tw = Math.min(w - 8, tw + 100);
+      ui.roundRect(ctx, (w - tw) / 2, 4, tw, h - 8, Math.min(44, (h - 8) / 2));
       ctx.fillStyle = "rgba(10, 10, 10, 0.9)";
       ctx.fill();
       ctx.fillStyle = "#f4f4f4";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(text, w / 2, h / 2 + 2);
+      lines.forEach(function (l, i) {
+        ctx.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * LINE + 2);
+      });
     });
     const s = 1.4 / REF;
     plane.el.setAttribute("position", "0 -0.3 -1.4");
     plane.el.setAttribute("scale", s + " " + s + " " + s);
     camEl.appendChild(plane.el);
     vrToast = { el: plane.el, plane: plane, restore: window.FocusStage.onTop(plane.el, ORDER.text) };
-    msgTimer = setTimeout(clearToast, Tour.config.messageMs);
+    msgTimer = setTimeout(clearToast, messageTime(text));
+  }
+
+  // Long enough to read: messageMs, or longer for a longer message.
+  function messageTime(text) {
+    return Math.max(Tour.config.messageMs, String(text).split(/\s+/).length * 400);
   }
 
   // ==== Tour.ui =============================================================

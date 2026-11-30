@@ -147,9 +147,12 @@ body.tour-on #info-focus-text {
   bottom: 24px;
   transform: translateX(-50%);
   z-index: 20;
-  max-width: calc(100vw - 24px);
+  width: max-content;
+  max-width: min(560px, calc(100vw - 24px));
+  box-sizing: border-box;
   padding: 0.8em 1.4em;
-  border-radius: 999px;
+  border-radius: 18px;
+  line-height: 1.4;
   background: rgba(10, 10, 10, 0.86);
   color: #f4f4f4;
   font: 500 1rem Roboto, Helvetica, Arial, sans-serif;

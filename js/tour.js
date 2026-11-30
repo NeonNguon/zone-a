@@ -706,7 +706,7 @@
     ui(
       "message",
       opts.completed
-        ? "That was the last stop. You can now explore freely."
+        ? "That was the last stop. You can now explore freely or click the End terminal in front of you to leave the exhibition."
         : "You can now explore freely."
     );
     emit("tourend", { completed: !!opts.completed });
