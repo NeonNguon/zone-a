@@ -5,8 +5,9 @@
 // of the visitor at their real eye height, and focus content drawn ON TOP of
 // everything (walls, nearby objects, the floor) so nothing can cut or cover
 // it. While a stage is open, both lasers can hit ONLY focus content and the
-// dim, the laser lines draw above the dim, and a laser click only counts
-// from the hand whose trigger was pulled (see guardClicks). Desktop never touches this:
+// dim, and the laser lines draw above the dim. (That a laser click only
+// counts from the hand whose trigger was pulled is scene-wide now: see
+// js/laser-click-guard.js.) Desktop never touches this:
 // open() does nothing outside vr-mode.
 //
 // Used by js/focus-vr.js (the nine Zone A pictures). Designed so the Zone B
@@ -231,52 +232,6 @@
     };
   }
 
-  // ---- one trigger, one click ----------------------------------------------
-  // A-Frame's laser cursors also listen to the XR session's selectstart /
-  // selectend, which fire for EITHER controller. So pulling the right
-  // trigger makes the LEFT laser click too — on whatever it points at,
-  // usually the dim, which closed the view the moment a button was pressed.
-  // While a stage is open, a laser click only counts if that hand's own
-  // trigger is down or was released a moment ago; the other hand's echo is
-  // stopped (capture phase, before any focus content or the dim sees it).
-  function guardClicks(scene) {
-    const state = {};
-    const offs = [];
-    HANDS.forEach(function (id) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const s = (state[id] = { down: false, upAt: -Infinity });
-      const down = function () {
-        s.down = true;
-      };
-      const up = function () {
-        s.down = false;
-        s.upAt = performance.now();
-      };
-      el.addEventListener("triggerdown", down);
-      el.addEventListener("triggerup", up);
-      offs.push(function () {
-        el.removeEventListener("triggerdown", down);
-        el.removeEventListener("triggerup", up);
-      });
-    });
-    const onClick = function (e) {
-      const c = e.detail && e.detail.cursorEl;
-      const s = c && state[c.id];
-      if (!s) return; // not one of the lasers
-      if (s.down || performance.now() - s.upAt < 400) return;
-      e.stopImmediatePropagation();
-      e.stopPropagation();
-    };
-    scene.addEventListener("click", onClick, true);
-    return function () {
-      scene.removeEventListener("click", onClick, true);
-      offs.forEach(function (f) {
-        f();
-      });
-    };
-  }
-
   // ---- open ---------------------------------------------------------------
   const _camPos = new THREE.Vector3();
   const _camQuat = new THREE.Quaternion();
@@ -366,7 +321,6 @@
         scene.removeEventListener("exit-vr", onExit);
         restoreDim();
         giveBackLasers();
-        unguardClicks();
         [anchor, dim].forEach(function (el) {
           if (el.parentNode) el.parentNode.removeChild(el);
         });
@@ -380,7 +334,6 @@
       });
     }
     const giveBackLasers = takeLasers();
-    const unguardClicks = guardClicks(scene);
     const onExit = function () {
       closeFromOutside(stage);
     };
