@@ -563,6 +563,19 @@ AFRAME.registerComponent("map-focus", {
       return;
     }
     if (!target.dataset.file) return; // not a map hit target
+    this.open(target);
+  },
+
+  // dismiss() closes the reveal; open(target) reveals one sphere's picture
+  // exactly as a click on it does. Public for the guided tour (js/tour.js).
+  dismiss: function () {
+    if (!this.focused) return;
+    if (this.mode === "vr") this.dismissVR();
+    else if (!this.busy) this.dismissWeb();
+  },
+
+  open: function (target) {
+    if (this.focused || this.vrBusy() || this.busy) return;
     if (this.el.sceneEl.is("vr-mode")) {
       this.mode = "vr";
       this.focusVR(target);

@@ -73,11 +73,28 @@
   }
 
   // --- Memory reveal toggle ---------------------------------------
-  reveal.addEventListener("click", function () {
-    const opening = !memory.classList.contains("open");
+  function toggleMemory(opening) {
     memory.classList.toggle("open", opening);
     row.classList.toggle("memory-open", opening);
+  }
+  reveal.addEventListener("click", function () {
+    toggleMemory(!memory.classList.contains("open"));
   });
+
+  // For the guided tour (js/tour.js): close the overlay the way the backdrop
+  // does, and show the memory the way "Reveal memory" does. Both no-ops
+  // while the overlay is closed.
+  window.closeDesktopFocus = function () {
+    if (overlay.classList.contains("visible")) closeFocus();
+  };
+  window.revealDesktopMemory = function () {
+    if (overlay.classList.contains("visible") && reveal.style.display !== "none") {
+      toggleMemory(true);
+    }
+  };
+  window.isDesktopFocusOpen = function () {
+    return overlay.classList.contains("visible");
+  };
   memoryClose.addEventListener("click", collapseMemory);
 
   // --- Audio control: replay / stop (does NOT affect the memory toggle) ---

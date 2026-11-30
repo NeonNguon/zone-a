@@ -83,23 +83,26 @@ AFRAME.registerComponent("image-hover", {
 // ----------------------------------------------------------------
 AFRAME.registerComponent("focus-on-click", {
   init: function () {
-    this.onClick = () => {
-      // src is an asset id like "#atpihl-3"; follow it to the <img> in
-      // <a-assets> to recover the real file path, then derive the stem.
-      const assetId = this.el.getAttribute("src");
-      const assetImg = document.querySelector(assetId);
-      const path = assetImg ? assetImg.getAttribute("src") : "";
-      const stem = ZoneA.stemFromPath(path);
-
-      if (this.el.sceneEl.is("vr-mode")) {
-        // In the headset: build the in-scene 3D focus view (no HTML).
-        window.openVRFocus(stem, assetId);
-      } else {
-        // Desktop / web: the existing HTML overlay, behaviour unchanged.
-        window.openDesktopFocus(path);
-      }
-    };
+    // open() is the whole click; public so the guided tour (js/tour.js) can
+    // open a picture exactly the way a click does.
+    this.onClick = () => this.open();
     this.el.addEventListener("click", this.onClick);
+  },
+  open: function () {
+    // src is an asset id like "#atpihl-3"; follow it to the <img> in
+    // <a-assets> to recover the real file path, then derive the stem.
+    const assetId = this.el.getAttribute("src");
+    const assetImg = document.querySelector(assetId);
+    const path = assetImg ? assetImg.getAttribute("src") : "";
+    const stem = ZoneA.stemFromPath(path);
+
+    if (this.el.sceneEl.is("vr-mode")) {
+      // In the headset: build the in-scene 3D focus view (no HTML).
+      window.openVRFocus(stem, assetId);
+    } else {
+      // Desktop / web: the existing HTML overlay, behaviour unchanged.
+      window.openDesktopFocus(path);
+    }
   },
   remove: function () {
     this.el.removeEventListener("click", this.onClick);

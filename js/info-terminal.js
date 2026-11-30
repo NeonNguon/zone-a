@@ -88,8 +88,7 @@ AFRAME.registerComponent("info-terminal", {
       // switched off (Zone A's, in the corridor 400 m out), where a stray
       // desktop ray from the gallery could still reach its hit box.
       for (let o = this.el.object3D; o; o = o.parent) if (!o.visible) return;
-      if (this.el.sceneEl.is("vr-mode")) this.openPanel();
-      else this.openWeb();
+      this.open();
     };
     this.rig.hitEl.addEventListener("click", this.onClick);
 
@@ -109,6 +108,17 @@ AFRAME.registerComponent("info-terminal", {
   },
 
   // ================= web (DOM overlay) path =================
+  // The click's fork (VR card / web overlay), and its undo: public for the
+  // guided tour (js/tour.js), which opens and closes terminals itself.
+  open: function () {
+    if (this.el.sceneEl.is("vr-mode")) this.openPanel();
+    else this.openWeb();
+  },
+  close: function () {
+    if (this.focused) this.closePanel();
+    if (this.webOpen) this.closeWeb();
+  },
+
   openWeb: function () {
     if (!this.overlay) return this.openPanel(); // no overlay wired — fall back
     if (this.overlay.classList.contains("visible")) return; // one at a time

@@ -95,6 +95,14 @@ window.AudioKit = (function () {
     ["play", "playing", "pause", "ended", "error"].forEach(function (ev) {
       el.addEventListener(ev, notify);
     });
+    // A memory has played to its end (or has no recording): the guided
+    // tour (js/tour.js) moves its prompt on when it hears this.
+    ["ended", "error"].forEach(function (ev) {
+      el.addEventListener(ev, function () {
+        const scene = document.querySelector("a-scene");
+        if (scene) scene.emit("zonea-memory-ended", { stem: currentStem }, false);
+      });
+    });
     return el;
   }
 

@@ -345,4 +345,9 @@
   }
 
   window.closeVRFocus = closeVRFocus; // exposed for completeness
+  // The guided tour (js/tour.js) shows the memory the way the button does.
+  window.revealVRMemory = showMemory;
+  window.isVRFocusOpen = function () {
+    return !!stage;
+  };
 })();

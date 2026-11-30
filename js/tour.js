@@ -11,7 +11,10 @@
 // array, with the format explained at its top. The actions a stop can run
 // are a table, Tour.actions (js/tour-actions.js fills it):
 //   Tour.actions[type] = {
-//     start(stop, onFinished)  run it; call onFinished() when it is done
+//     start(stop, onFinished, resume)
+//                              run it; call onFinished() when it is done.
+//                              resume: the same stop restarted after a mode
+//                              swap — carry on where it was
 //     next() -> true           a Next press it wants (turn a page, show the
 //                              next picture); false: the tour moves on
 //     stop()                   end it now (close the view, stop the voice)
@@ -445,7 +448,9 @@
     return h || NONE;
   }
 
-  function startAction() {
+  // resume: the same stop again after a mode swap (enter-vr / exit-vr), so
+  // a handler can carry on where it was (the wall's picture, the page).
+  function startAction(resume) {
     const stop = current();
     if (!stop) return;
     const my = token;
@@ -453,11 +458,15 @@
     Tour.handler = h;
     Tour.finished = false;
     try {
-      h.start(stop, function () {
-        if (my !== token || !Tour.active) return;
-        Tour.finished = true;
-        render();
-      });
+      h.start(
+        stop,
+        function () {
+          if (my !== token || !Tour.active) return;
+          Tour.finished = true;
+          render();
+        },
+        !!resume
+      );
     } catch (e) {
       console.error("[tour] stop '" + stop.id + "' failed to start", e);
       Tour.finished = true;
@@ -670,7 +679,7 @@
       const stop = current();
       if (h && h.modal && stop) {
         stopAction();
-        startAction();
+        startAction(true);
       }
       render();
     }, 0);

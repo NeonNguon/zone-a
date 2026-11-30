@@ -950,6 +950,26 @@ AFRAME.registerComponent("wall-focus", {
       if (this.mode === "vr") this.dismissVR();
       return;
     }
+    this.openTile(tile);
+  },
+
+  // The set's tiles in order (what captureNav pages through).
+  tiles: function () {
+    return Array.prototype.slice
+      .call(this.el.children)
+      .filter((c) => c.classList && c.classList.contains("clickable"));
+  },
+
+  // dismiss() closes whichever view is open; openTile(tile) focuses one tile
+  // exactly as a click on it does. Public for the guided tour (js/tour.js).
+  dismiss: function () {
+    if (!this.focused) return;
+    if (this.mode === "vr") this.dismissVR();
+    else if (!this.busy) this.dismissWeb();
+  },
+
+  openTile: function (tile) {
+    if (this.focused || this.vrBusy() || this.busy) return;
     tile.emit("mouseleave"); // clear its hover frame + pop before it moves/lifts
     tile.dataset.focused = "1"; // hover now yields the tile's scale to focus
     this.captureNav(tile); // snapshot the paging list + origin before focusing
