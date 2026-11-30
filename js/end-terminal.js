@@ -10,7 +10,8 @@
 //   Zone B  out on the park's square (east of the hallway's open end,
 //           parkX), or on the floor map: the map is shown
 //   Zone C  inside the cinema: the floorplan's zoneC room
-// Once all three are ticked it shows, and stops checking.
+// Once all three are ticked it shows, and stops checking — and every
+// guide's arrows are dismissed, so none are left on the floor from then on.
 //
 // A click emits `exhibitionend` on the scene: the hook for the end
 // sequence to come.
@@ -64,6 +65,12 @@ AFRAME.registerComponent("end-terminal", {
     this.el.sceneEl.querySelectorAll("[raycaster]").forEach((r) => {
       const rc = r.components && r.components.raycaster;
       if (rc) rc.refreshObjects();
+    });
+    // The guides' arrows have done their job: none stay on any floor once
+    // the way out is open (their own dismiss, so they stay gone).
+    document.querySelectorAll("[guide-arrows]").forEach((a) => {
+      const c = a.components && a.components["guide-arrows"];
+      if (c) c.dismiss();
     });
     this.el.sceneEl.emit("endterminalshown", null, false);
   },
