@@ -126,6 +126,10 @@ AFRAME.registerComponent("teleport-terminal", {
     // terminals' yellow, so a map screen still reads as a teleport). "" keeps
     // the thin blue-grey frame.
     frame: { type: "color", default: "" },
+    // Image screens: a band across the bottom of the picture, in the frame
+    // colour (yellow if none), with this text in bold white — e.g. "TO THE
+    // MAP", so it reads like the other yellow terminals. "" = no band.
+    caption: { type: "string", default: "" },
     beacon: { type: "boolean", default: false }, // raise a tall marker above it
     beaconHeight: { type: "number", default: 3.0 }, // pillar height above floor (m)
     beaconWidth: { type: "number", default: 0.12 }, // pillar cross-section (m)
@@ -316,6 +320,25 @@ AFRAME.registerComponent("teleport-terminal", {
   drawCrop: function (img, sx, sy, sw, sh) {
     const ctx = this.canvas.getContext("2d");
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, this.canvas.width, this.canvas.height);
+    if (this.data.caption) {
+      // Caption band: the bottom third, solid, with the label centred in it.
+      const W = this.canvas.width;
+      const H = this.canvas.height;
+      const bandH = Math.round(H * 0.34);
+      ctx.fillStyle = this.data.frame || "#ffc400";
+      ctx.fillRect(0, H - bandH, W, bandH);
+      let size = 64;
+      ctx.font = `700 ${size}px ${SCREEN_FONT}`;
+      while (size > 28 && ctx.measureText(this.data.caption).width > W - 80) {
+        size -= 2;
+        ctx.font = `700 ${size}px ${SCREEN_FONT}`;
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      // Centred in the band, nudged up off the frame along the bottom edge.
+      ctx.fillText(this.data.caption, W / 2, H - bandH / 2 - 4);
+    }
     if (this.data.frame) {
       // Bold coloured frame: 22px band hugging the screen's edge.
       ctx.strokeStyle = this.data.frame;
