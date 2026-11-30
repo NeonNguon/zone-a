@@ -25,7 +25,11 @@
 // filters laser CLICKS, and a Next is not one.
 //
 // While a focus view is open in VR, the panel drops further
-// (vrDropFocus), clear of the view's own buttons.
+// (vrDropFocus), clear of the view's own buttons. On a raised stop (a
+// stand's vrHeight, over the map) or one with `vrPrompt: "side"`, it stands
+// to the LEFT instead (vrSideAngle), near eye level, so the view below is
+// clear. On stops whose action uses the trigger for clicks in the scene
+// (spheres, teleport) it adds a third button, "Next ›".
 //
 // When the stop's action has finished, the Next button (or the VR continue
 // line) pulses gently.
@@ -34,6 +38,9 @@
 //   vrDistance   1.2   metres ahead of the eyes
 //   vrDrop       0.55  metres below eye level
 //   vrDropFocus  0.95  ...while a focus view is open
+//   vrSideAngle  40    side placement: degrees to the left
+//   vrSideDistance 1.3 ...metres from the eyes
+//   vrSideDrop   0.15  ...metres below eye level
 //   messageMs    4500  how long "You can now explore freely." stays
 // ================================================================
 (function () {
@@ -42,6 +49,9 @@
     vrDistance: 1.2,
     vrDrop: 0.55,
     vrDropFocus: 0.95,
+    vrSideAngle: 40,
+    vrSideDistance: 1.3,
+    vrSideDrop: 0.15,
     messageMs: 4500,
   });
 
@@ -237,33 +247,38 @@
     const line = ui.canvasPlane(W, 0.08, function () {});
     line.el.setAttribute("position", "0 -0.09 0");
 
-    const BTN_W = 0.46;
     const BTN_H = 0.09;
     const btnY = -0.2;
-    const skip = ui.button(BTN_W, BTN_H, "Skip section", () => Tour.skipSection());
-    const free = ui.button(BTN_W, BTN_H, "Explore freely", () => Tour.stop());
-    skip.el.setAttribute("position", -(BTN_W / 2 + 0.03) + " " + btnY + " 0.01");
-    free.el.setAttribute("position", BTN_W / 2 + 0.03 + " " + btnY + " 0.01");
-    [skip, free].forEach(function (b) {
+    const skip = ui.button(0.4, BTN_H, "Skip section", () => Tour.skipSection());
+    const free = ui.button(0.4, BTN_H, "Explore freely", () => Tour.stop());
+    // Only on stops where the trigger also clicks things in the scene (the
+    // map's spheres, a teleport terminal): moving on is then a button too.
+    const next = ui.button(0.4, BTN_H, "Next  ›", () => Tour.next());
+    [skip, free, next].forEach(function (b) {
       b.el.classList.add(Tour.CLASS); // hittable outside a view too
     });
 
     const back = ui.backing(W + 0.06, 0.215, btnY - BTN_H / 2 - 0.05);
 
-    [back, text.el, line.el, skip.el, free.el].forEach(function (el) {
+    [back, text.el, line.el, skip.el, free.el, next.el].forEach(function (el) {
       content.appendChild(el);
     });
-    disposables.push(text, line, skip, free);
+    disposables.push(text, line, skip, free, next);
     restores.push(
       FS.onTop(back, ORDER.backing),
       FS.onTop(skip.el, ORDER.control),
       FS.onTop(free.el, ORDER.control),
+      FS.onTop(next.el, ORDER.control),
       FS.onTop(text.el, ORDER.text),
       FS.onTop(line.el, ORDER.text)
     );
     rig.appendChild(root);
 
     vr.root = root;
+    vr.content = content;
+    vr.buttons = { skip: skip, free: free, next: next, y: btnY };
+    vr.nextShown = null;
+    layoutButtons(false);
     vr.text = text;
     vr.line = line;
     vr.restores = restores;
@@ -286,8 +301,30 @@
     if (window.FocusStage) window.FocusStage.refreshSoon();
   }
 
+  // Two buttons, or three with "Next" (its classes come and go with it: an
+  // invisible mesh is still in a raycaster's way).
+  function layoutButtons(withNext) {
+    const b = vr.buttons;
+    if (!b || vr.nextShown === withNext) return;
+    vr.nextShown = withNext;
+    const y = b.y + " 0.01";
+    if (withNext) {
+      b.skip.el.setAttribute("position", "-0.43 " + y);
+      b.free.el.setAttribute("position", "0 " + y);
+      b.next.el.setAttribute("position", "0.43 " + y);
+      b.next.el.classList.add(Tour.CLASS, window.FocusStage.CLICK_CLASS);
+    } else {
+      b.skip.el.setAttribute("position", "-0.23 " + y);
+      b.free.el.setAttribute("position", "0.23 " + y);
+      b.next.el.classList.remove(Tour.CLASS, window.FocusStage.CLICK_CLASS);
+    }
+    b.next.el.object3D.visible = withNext;
+    window.FocusStage.refreshSoon();
+  }
+
   function renderVR(st) {
     if (!vr.root) return;
+    layoutButtons(!!st.nextButton);
     const ui = window.FocusStage.ui;
     const stop = st.stop || {};
     const head = [stop.section || "", progress(st)].filter(Boolean).join("   ·   ");
@@ -318,8 +355,18 @@
   const _q = new THREE.Quaternion();
   const _e = new THREE.Euler(0, 0, 0, "YXZ");
 
+  // Off to the LEFT at eye level instead of low ahead: on stops where the
+  // view below is the point (raised over the map), or that ask for it with
+  // `vrPrompt: "side"`. Right-handed aiming then never crosses it either.
+  function sideStop() {
+    const stop = Tour.state().stop;
+    const s = stop && stop.stand;
+    return !!(stop && (stop.vrPrompt === "side" || (s && Number(s.vrHeight) > 0)));
+  }
+
   // Ahead of the eyes along the head's yaw, below eye level, tilted back to
-  // face them; in the rig's frame, so it rides the rig (body-locked).
+  // face them (or to the side, above); in the rig's frame, so it rides the
+  // rig (body-locked).
   function placeVR() {
     if (!vr.root) return;
     const camEl = document.getElementById("camera");
@@ -330,10 +377,13 @@
     camEl.object3D.getWorldPosition(_cam);
     camEl.object3D.getWorldQuaternion(_q);
     _e.setFromQuaternion(_q, "YXZ");
-    const yaw = _e.y;
     vr.stageOpen = !!(window.FocusStage && window.FocusStage.current);
-    const drop = vr.stageOpen ? c.vrDropFocus : c.vrDrop;
-    const d = c.vrDistance;
+    vr.side = sideStop();
+    const yaw = _e.y + (vr.side ? THREE.MathUtils.degToRad(c.vrSideAngle) : 0);
+    const drop = vr.side ? c.vrSideDrop : vr.stageOpen ? c.vrDropFocus : c.vrDrop;
+    const d = vr.side ? c.vrSideDistance : c.vrDistance;
+    const sc = d / REF; // the same apparent size at either distance
+    vr.content.object3D.scale.set(sc, sc, sc);
     const world = new THREE.Vector3(
       _cam.x - Math.sin(yaw) * d,
       _cam.y - drop,
@@ -496,7 +546,10 @@
       if (vr.placeAt && performance.now() >= vr.placeAt) placeVR();
       // A focus view opened or closed: drop clear of it / come back up.
       const open = !!(window.FocusStage && window.FocusStage.current);
-      if (open !== vr.stageOpen) placeVR();
+      if (open !== vr.stageOpen) {
+        if (vr.side) vr.stageOpen = open; // to the side, clear of any view
+        else placeVR();
+      }
       const mesh = vr.line.el.getObject3D("mesh");
       if (mesh) mesh.material.opacity = vr.pulse ? 0.55 + 0.45 * (0.5 + 0.5 * Math.cos(t / 260)) : 1;
     },

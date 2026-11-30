@@ -154,6 +154,9 @@
       loading: Tour.loading,
       finished: Tour.finished,
       special: special,
+      // The action uses the trigger for clicks in the scene: the VR prompt
+      // shows its own "Next" button too.
+      nextButton: !!(h && h.nextButton && !Tour.traveling),
       vr: inVR(),
     };
   };

@@ -370,6 +370,7 @@
   // the tour moves on. Finished once one has been opened.
   Tour.actions.spheres = {
     modal: true,
+    nextButton: true,
     mf: null,
     start: function (stop, onFinished) {
       const mf = component(stop, "map-focus");
@@ -419,6 +420,7 @@
   // jump lands, and it needs no fade).
   Tour.actions.teleport = {
     el: null,
+    nextButton: true,
     start: function (stop, onFinished) {
       const el = Tour.resolve(stop.action && stop.action.target);
       if (!el) {
