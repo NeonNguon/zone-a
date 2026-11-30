@@ -55,6 +55,7 @@
 // TUNABLES (Tour.config, live from the console):
 //   travel     "fade"  how the tour moves you between stops
 //   fadeMs     450     each way, ms
+//   vrPlatformRadius 0.75  the platform under a raised VR visitor (below)
 //   nearEnough 0.3     metres: a stop this close in the same space is not
 //                      travelled to (no fade)
 // ================================================================
@@ -69,6 +70,7 @@
       travel: "fade",
       fadeMs: 450,
       nearEnough: 0.3,
+      vrPlatformRadius: 0.75,
     },
     actions: {},
     travelModes: {},
@@ -355,6 +357,61 @@
 
   // After every move: the clamp on and seeded at the new spot, the way the
   // existing teleports leave it — or parked on the map, which is not walkable.
+  // ---- raised stops (VR only) ------------------------------------------------
+  // A stand's `vrHeight` lifts a VR visitor that many metres at that stop,
+  // onto a small dark platform (so there is something solid underfoot), for
+  // an overview — the floor map. Done inside the fade like every move; on a
+  // screen it is ignored. Every other stop, leaving VR, and Tour.stop() put
+  // the visitor back on the floor.
+  function vrHeightOf(stop) {
+    const s = stop && stop.stand;
+    return inVR() && s && Number(s.vrHeight) > 0 ? Number(s.vrHeight) : 0;
+  }
+  function rigY() {
+    const rig = document.getElementById("rig");
+    return rig ? rig.object3D.position.y : 0;
+  }
+  let platform = null;
+  function showPlatform(pos) {
+    const sc = scene();
+    if (!sc) return;
+    if (!platform) {
+      const r = Tour.config.vrPlatformRadius;
+      platform = new THREE.Group();
+      const top = new THREE.Mesh(
+        new THREE.CircleGeometry(r, 48),
+        new THREE.MeshBasicMaterial({ color: 0x222222, side: THREE.DoubleSide })
+      );
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(r - 0.04, r, 48),
+        new THREE.MeshBasicMaterial({ color: 0x9a9a9a, side: THREE.DoubleSide })
+      );
+      rim.position.y = 0.002;
+      // A little thickness, so from the edge it reads as a slab, not a sheet.
+      const side = new THREE.Mesh(
+        new THREE.CylinderGeometry(r, r, 0.08, 48, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x444444, side: THREE.DoubleSide })
+      );
+      side.position.y = -0.04;
+      [top, rim].forEach(function (m) {
+        m.rotation.x = -Math.PI / 2;
+      });
+      platform.add(top, rim, side);
+      sc.object3D.add(platform);
+    }
+    platform.position.set(pos.x, pos.y - 0.005, pos.z);
+    platform.visible = true;
+  }
+  function hidePlatform() {
+    if (platform) platform.visible = false;
+  }
+  // Straight back to the floor (no fade: the caller has one, or a mode swap).
+  function toFloor() {
+    const rig = document.getElementById("rig");
+    if (rig) rig.object3D.position.y = 0;
+    hidePlatform();
+  }
+
   function settleCollision(spaceName) {
     const c = collider();
     if (!c) return;
@@ -386,7 +443,13 @@
     const go = () => {
       Tour.loading = false;
       const st = Tour.resolveStand(plan.stop);
-      if (st) TeleportRig.go(st.pos, st.face);
+      const h = vrHeightOf(plan.stop);
+      if (st) {
+        if (h) st.pos.y = h; // TeleportRig.go puts the rig at this height
+        TeleportRig.go(st.pos, st.face);
+        if (h) showPlatform(st.pos);
+        else hidePlatform();
+      } else if (!h) toFloor();
       else if (plan.from !== plan.to) {
         console.warn("[tour] stop '" + plan.stop.id + "' changes space but has no stand");
       }
@@ -424,7 +487,8 @@
         const dx = p.x - st.pos.x;
         const dz = p.z - st.pos.z;
         const n = Tour.config.nearEnough;
-        if (dx * dx + dz * dz <= n * n) return done();
+        const sameHeight = Math.abs(rigY() - vrHeightOf(stop)) < 0.05;
+        if (dx * dx + dz * dz <= n * n && sameHeight) return done();
       }
     }
     const mode = Tour.travelModes[Tour.config.travel] || Tour.travelModes.fade;
@@ -594,6 +658,10 @@
     }
     stopAction();
     token++;
+    // Raised over the map (VR): back down to the floor, inside a short fade.
+    if (platform && platform.visible) {
+      if (!ScreenFade.dip(toFloor, 300, 300)) toFloor();
+    }
     Tour.active = false;
     Tour.loading = false;
     Tour.finished = false;
@@ -701,6 +769,20 @@
       if (!Tour.active || Tour.traveling) return;
       const h = Tour.handler;
       const stop = current();
+      // A raised stop: up onto the platform on entering VR, down on leaving.
+      const want = vrHeightOf(stop);
+      if (want) {
+        const st = Tour.resolveStand(stop, true);
+        if (st) {
+          st.pos.y = want;
+          TeleportRig.go(st.pos, st.face);
+          showPlatform(st.pos);
+          ui("place");
+        }
+      } else if (platform && platform.visible) {
+        toFloor();
+        ui("place");
+      }
       if (h && h.modal && stop) {
         stopAction();
         startAction(true);
