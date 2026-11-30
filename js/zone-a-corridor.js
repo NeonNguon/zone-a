@@ -3201,7 +3201,8 @@ const roomImages = [
 //   imageProud .02                    a picture's clearance off its wall
 //   focusDistance 1.3 / focusDimRadius 2.5
 //                                     the VR focus view's fit inside the
-//                                     SMALLEST apartment (see js/focus-vr.js)
+//                                     SMALLEST apartment (see js/focus-vr.js;
+//                                     focusDimRadius is no longer read)
 // ================================================================
 // How far a scissor gate's head sits under the door's own. gateHeight is
 // DERIVED from doorHeight and this, rather than being a tunable of its own: a
@@ -3624,11 +3625,9 @@ AFRAME.registerComponent("corridor-root", {
     imageProud: { type: "number", default: 0.02 },
     // The VR focus view's fit inside an apartment (read by js/focus-vr.js via
     // ZoneA.focusVR when the teleport puts you in here). 1.3 m keeps the panel
-    // clear of a 3.2 m-wide room's side walls; the dim radius has to stay
-    // OUTSIDE the panel's own farthest corner (2.42 m at this distance) or the
-    // dim sphere cuts a visible circle across the picture it is isolating —
-    // 2.5 m is the smallest radius that does, and it still dims the corridor
-    // seen through the open door.
+    // clear of a 3.2 m-wide room's side walls. focusDimRadius is still passed
+    // along but no longer read: the shared focus stage (js/focus-stage.js)
+    // dims the whole scene and draws the panel over it.
     focusDistance: { type: "number", default: 1.3 },
     focusDimRadius: { type: "number", default: 2.5 },
   },
@@ -6484,7 +6483,7 @@ AFRAME.registerComponent("zone-a-teleport", {
       }
 
       // The VR focus view is sized for the open gallery; inside a 3.2 × 4 m
-      // apartment it needs to sit closer, with a tighter dim sphere. Set the
+      // apartment it needs to sit closer (dimRadius is no longer read). Set the
       // override on arrival, clear it on the way home (js/focus-vr.js reads it
       // at open time; the desktop overlay is untouched either way).
       window.ZoneA = window.ZoneA || {};

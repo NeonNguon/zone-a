@@ -1,100 +1,179 @@
 // ================================================================
-// VR in-scene focus view (headset only).
+// VR in-scene focus view for the nine Zone A pictures (headset only).
 //
-// Built entirely from A-Frame entities — no HTML/CSS, because that can't
-// render inside the headset. openVRFocus() is called by the click fork ONLY
-// when sceneEl.is('vr-mode'); the desktop overlay path is never touched.
+// Built from A-Frame entities and canvas textures — no HTML/CSS, which can't
+// render in the headset. openVRFocus() is called by the click fork ONLY when
+// sceneEl.is('vr-mode'); the desktop overlay path is never touched.
 //
-// Key design choices:
-//  - The panel is anchored in WORLD space at click time and does NOT follow
-//    the head (head-locked panels are nauseating). It appears in front of
-//    where you're looking, then stays put.
-//  - "Dim and occlude" replaces CSS blur (impossible in 3D): a translucent
-//    dark sphere around the head darkens everything beyond it, while the
-//    focus image sits closer (inside the sphere) and stays bright. A backing
-//    panel lifts the image off the dimmed space.
-//  - Clickable no-op surfaces (image + backing panels) intercept the laser,
-//    so ONLY pointing into the empty dimmed space and pulling the trigger
-//    closes the view.
-//  - Entities are BUILT on open and REMOVED on close, so a clickable thing
-//    only exists while it should be clickable (no invisible-but-hittable
-//    surfaces), and the memory panel naturally resets each time.
+// It stands on the shared focus stage (js/focus-stage.js):
+//  - The stage dims the WHOLE scene (a dark sphere drawn over everything,
+//    near objects included) and gives an anchor in front of the visitor at
+//    their REAL eye height (seated on a bench, standing, in the corridor).
+//  - Everything here is drawn on top (FocusStage.onTop), so walls, the floor
+//    and nearby objects can never cut or cover the panel.
+//  - By default the anchor rides the rig: stick walking and turning carry
+//    the panel along, head movement does not (FocusStage.config.lock).
+//  - While it is open the lasers hit only this view and the dim: pointing
+//    into the dimmed space and pulling the trigger closes it.
+//
+// Layout, in metres at the stage's 1.8 m reference distance (scaled by
+// stage.scale, so a closer stage — the corridor apartments — looks the same):
+//  - the picture, 1.1 m square, centred at eye height;
+//  - directly beneath it one compact strip (~0.3 m): title, year, then ONE
+//    row with "reveal memory" and the audio toggle side by side;
+//  - one dark backing behind both, 0.08 m margin; nothing lower than 0.92 m
+//    below eye height.
+// "reveal memory" swaps the picture for a dark card centred on the picture
+// (at most 1.4 × 1.5 m) whose text size is chosen from the memory's length
+// so it always fits; its × returns to the picture. The spoken memory plays on
+// open and keeps playing across that toggle; closing stops it.
+//
+// Entities are BUILT on open and REMOVED on close, so nothing stays
+// clickable when it shouldn't and the memory state resets each time.
+//
+// Per-space override (unchanged contract): a sub-space may set
+//   window.ZoneA.focusVR = { distance: <m> };
+// read AT OPEN TIME and passed to the stage — the corridor apartments use a
+// shorter distance so the panel stands inside the room. (Its old `dimRadius`
+// is ignored now: the stage's dim covers everything.)
 // ================================================================
 (function () {
-  const VR_DISTANCE = 2.2; // metres in front of the camera at click time
-  const VR_EYE_Y = 1.6; // fixed eye height for the panel centre
-  const VR_IMG = 1.6; // focus image size (square) — bigger than a hung image
-  const DIM_RADIUS = 4; // dark sphere radius; in the open gallery the walls and
-  //                       the far zones fall outside it and darken
+  const PX = 1000; // canvas pixels per metre (at the reference distance)
+  const FONT = "Roboto, Helvetica, Arial, sans-serif";
+  // Cap height is ~0.71 em in these faces.
+  const TITLE_PX = 70; // ~5 cm capitals
+  const SMALL_PX = 49; // ~3.5 cm capitals (year, button labels)
 
-  // ---- per-space override hook -----------------------------------------
-  // The two constants above are sized for the OPEN gallery. A sub-space can be
-  // much tighter — the chung cư apartments are 3.2 × 4 m — and there a panel
-  // 2.2 m out lands inside (or through) a wall. So a space may set
-  //
-  //   window.ZoneA.focusVR = { distance: <m>, dimRadius: <m> };
-  //
-  // and this view adopts it AT OPEN TIME; clearing it (or setting either to 0)
-  // restores the gallery defaults. The corridor teleport sets it on arrival and
-  // clears it on the way home (js/zone-a-corridor.js). Nothing else changes:
-  // the desktop overlay never reads this.
-  //
-  // The dim sphere must stay OUTSIDE the panel it is isolating. It is a
-  // transparent black shell at `dimRadius`, so anything FARTHER than that is
-  // tinted — including any part of the focus panel itself, which would put a
-  // visible circular edge across the picture. panelRadius() is the distance
-  // from the eye to the farthest corner of the panel, and a dimRadius smaller
-  // than that is warned about rather than silently drawn wrong.
-  function panelRadius(distance) {
-    const halfW = (VR_IMG + 0.5) / 2; // backing panel half-width
-    const lowest = 0.35 + (VR_IMG + 1.1) / 2; // its bottom, below eye height
-    return Math.sqrt(distance * distance + halfW * halfW + lowest * lowest);
+  const IMG = 1.1; // picture size (square)
+  const MARGIN = 0.08; // backing margin around picture + strip
+  const PANEL_W = IMG + 2 * MARGIN; // 1.26
+  const STRIP_TOP = -IMG / 2 - 0.02; // strip text plane top edge
+  const STRIP_H = 0.16; // title + year
+  const BTN_W = 0.5;
+  const BTN_H = 0.09;
+  const BTN_GAP = 0.04;
+  const BTN_Y = STRIP_TOP - STRIP_H - 0.015 - BTN_H / 2; // row centre
+  const BACK_TOP = IMG / 2 + MARGIN;
+  const BACK_BOTTOM = BTN_Y - BTN_H / 2 - MARGIN; // -0.92: above the -1.0 limit
+
+  const CARD_MAX_W = 1.4;
+  const CARD_MAX_H = 1.5;
+  const CARD_PAD = 0.08;
+  const CARD_TOP_PAD = 0.2; // clears the × box
+  const CLOSE_SIZE = 0.12;
+
+  let stage = null;
+  let rootEl = null; // content group under stage.anchor (scaled)
+  let memoryEl = null;
+  let currentEntry = null;
+  let imageStateEls = []; // { el, cls }
+  let restores = []; // FocusStage.onTop undo functions
+  let disposables = []; // three objects to dispose on close
+
+  const CLICK = () => window.FocusStage.CLICK_CLASS;
+  const ORDER = () => window.FocusStage.ORDER;
+
+  function onTop(el, order) {
+    restores.push(window.FocusStage.onTop(el, order));
   }
 
-  function focusCfg() {
-    const o = (window.ZoneA && window.ZoneA.focusVR) || {};
-    const cfg = {
-      distance: o.distance > 0 ? o.distance : VR_DISTANCE,
-      dimRadius: o.dimRadius > 0 ? o.dimRadius : DIM_RADIUS,
-    };
-    const need = panelRadius(cfg.distance);
-    if (cfg.dimRadius < need) {
-      console.warn(
-        "focus-vr: dimRadius " + cfg.dimRadius.toFixed(2) + " m is inside the " +
-          "panel (which reaches " + need.toFixed(2) + " m) — its corners will " +
-          "be dimmed. Raise ZoneA.focusVR.dimRadius."
-      );
-    }
-    return cfg;
-  }
-
-  let focusEl = null; // world-anchored container (image + text + reveal)
-  let dimEl = null; // head-centred dark sphere
-  let memoryEl = null; // memory panel (built on reveal, removed on collapse)
-  let currentEntry = null; // captions entry for the open image
-  // Elements that make up the IMAGE STATE (image, title, year, reveal control).
-  // Hidden when the memory replaces the image, shown again on close. Each rec is
-  // { el, cls } where cls is the clickable class to restore (null if not click).
-  let imageStateEls = [];
-
-  function sceneEl() {
-    return document.querySelector("a-scene");
-  }
-
-  // After adding/removing clickable entities, nudge the laser raycasters to
-  // rebuild their target lists. (A-Frame usually auto-refreshes on
-  // object3dset, but this makes it deterministic.)
-  function refreshRaycasters() {
-    ["rightHand", "leftHand"].forEach(function (id) {
-      const el = document.getElementById(id);
-      const rc = el && el.components && el.components.raycaster;
-      if (rc) rc.refreshObjects();
+  // A flat plane whose face is a canvas, as an A-Frame entity (so it can
+  // carry the laser class and be shown/hidden). draw(ctx, w, h) paints it;
+  // the returned redraw() repaints with a new draw function.
+  function canvasPlane(wM, hM, draw) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(wM * PX);
+    canvas.height = Math.round(hM * PX);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const r = document.querySelector("a-scene").renderer;
+    if (r) tex.anisotropy = r.capabilities.getMaxAnisotropy();
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      toneMapped: false,
+      fog: false,
     });
+    const geo = new THREE.PlaneGeometry(wM, hM);
+    const mesh = new THREE.Mesh(geo, mat);
+    disposables.push(tex, mat, geo);
+    const el = document.createElement("a-entity");
+    el.setObject3D("mesh", mesh);
+    function paint(fn) {
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      fn(ctx, canvas.width, canvas.height);
+      tex.needsUpdate = true;
+    }
+    paint(draw);
+    return { el: el, redraw: paint };
   }
 
-  // Show/hide the IMAGE STATE as a group. Hiding also strips the clickable
-  // class so the laser can't hit (e.g.) the now-invisible reveal control;
-  // showing restores it. Callers refresh the raycasters afterwards.
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // Text at `px`, shrunk (to 60%) if it is wider than maxW.
+  function fitFont(ctx, text, px, weight, maxW) {
+    let size = px;
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    while (size > px * 0.6 && ctx.measureText(text).width > maxW) {
+      size -= 2;
+      ctx.font = `${weight} ${size}px ${FONT}`;
+    }
+  }
+
+  function wrap(ctx, text, maxW) {
+    const out = [];
+    String(text)
+      .split(/\n/)
+      .forEach(function (para) {
+        let line = "";
+        para.split(/\s+/).forEach(function (w) {
+          if (!w) return;
+          const t = line ? line + " " + w : w;
+          if (line && ctx.measureText(t).width > maxW) {
+            out.push(line);
+            line = w;
+          } else line = t;
+        });
+        out.push(line);
+      });
+    return out;
+  }
+
+  // A button: rounded dark pill with a centred label.
+  function button(label, onClick) {
+    let text = label;
+    function draw(ctx, w, h) {
+      roundRect(ctx, 2, 2, w - 4, h - 4, h / 2 - 2);
+      ctx.fillStyle = "#2a2a2a";
+      ctx.fill();
+      ctx.strokeStyle = "#5a5a5a";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = "#eaeaea";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      fitFont(ctx, text, SMALL_PX, 500, w - 40);
+      ctx.fillText(text, w / 2, h / 2 + 2);
+    }
+    const p = canvasPlane(BTN_W, BTN_H, draw);
+    p.el.setAttribute("class", CLICK());
+    p.el.addEventListener("click", onClick);
+    p.setLabel = function (t) {
+      text = t;
+      p.redraw(draw);
+    };
+    return p;
+  }
+
   function setImageStateVisible(on) {
     imageStateEls.forEach(function (rec) {
       rec.el.setAttribute("visible", on);
@@ -105,243 +184,202 @@
     });
   }
 
-  // Small helper to build an a-text entity with sensible defaults.
-  function makeText(value, opts) {
-    const t = document.createElement("a-entity");
-    t.setAttribute(
-      "text",
-      Object.assign(
-        { value: value, align: "center", color: "#ffffff", width: 2 },
-        opts || {}
-      )
-    );
-    return t;
-  }
-
-  // A flat, unlit, fog-free material string used for all panels.
-  function panelMat(color, opacity) {
-    return `color: ${color}; opacity: ${opacity}; shader: flat; transparent: true; fog: false`;
+  function focusDistance() {
+    const o = (window.ZoneA && window.ZoneA.focusVR) || {};
+    return o.distance > 0 ? o.distance : undefined; // stage default otherwise
   }
 
   window.openVRFocus = function (stem, assetId) {
-    if (focusEl) closeVRFocus(); // never stack two focus views
+    if (stage) closeVRFocus(); // never stack two focus views
+
+    stage = window.FocusStage.open({
+      distance: focusDistance(),
+      onDimClick: closeVRFocus,
+      onClose: closeVRFocus,
+    });
+    if (!stage) return; // not in VR
 
     currentEntry = ZoneA.getEntry(stem);
     const title = currentEntry ? currentEntry.title : stem;
-    const year = currentEntry ? currentEntry.year : "";
+    const year = currentEntry ? String(currentEntry.year || "") : "";
+    const hasMemory = !!(currentEntry && currentEntry.memory);
 
-    // The distance + dim radius for the space we are standing in (see
-    // focusCfg): the gallery defaults, unless a sub-space has overridden them.
-    const cfg = focusCfg();
-
-    // --- Dim sphere: child of the camera so it stays centred on the head.
-    // A sphere is rotationally symmetric, so head rotation doesn't matter;
-    // it just darkens everything farther than DIM_RADIUS. side: back renders
-    // the inner faces (we're inside it). It's clickable -> empty-space close.
-    const cam = document.getElementById("camera");
-    dimEl = document.createElement("a-sphere");
-    dimEl.setAttribute("radius", cfg.dimRadius);
-    dimEl.setAttribute("material", panelMat("#000000", 0.6) + "; side: back");
-    dimEl.setAttribute("class", "clickable");
-    cam.appendChild(dimEl);
-    dimEl.addEventListener("click", closeVRFocus);
-
-    // --- Anchor a world position in front of where the camera looks. ---
-    const camObj = cam.object3D;
-    const camPos = new THREE.Vector3();
-    camObj.getWorldPosition(camPos);
-    const camQuat = new THREE.Quaternion();
-    camObj.getWorldQuaternion(camQuat);
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camQuat);
-    fwd.y = 0;
-    fwd.normalize();
-
-    const focusPos = camPos.clone().addScaledVector(fwd, cfg.distance);
-    focusPos.y = VR_EYE_Y; // fixed comfortable eye height
-    // Yaw so the panel's +Z faces back toward the camera (Y axis only).
-    const yawDeg = THREE.MathUtils.radToDeg(
-      Math.atan2(camPos.x - focusPos.x, camPos.z - focusPos.z)
-    );
-
-    // --- Build the world-anchored focus container. ---
-    focusEl = document.createElement("a-entity");
-    focusEl.setAttribute("position", `${focusPos.x} ${focusPos.y} ${focusPos.z}`);
-    focusEl.setAttribute("rotation", `0 ${yawDeg} 0`);
-
-    // Backing panel — lifts the image out of the dimmed space. Clickable
-    // no-op so pointing at the panel/text doesn't fall through to the sphere.
-    const backing = document.createElement("a-plane");
-    backing.setAttribute("width", VR_IMG + 0.5);
-    backing.setAttribute("height", VR_IMG + 1.1);
-    backing.setAttribute("position", "0 -0.35 -0.05");
-    backing.setAttribute("material", panelMat("#111111", 0.92));
-    backing.setAttribute("class", "clickable");
-    focusEl.appendChild(backing);
-
-    // IMAGE STATE elements are (re)collected fresh on each open.
+    rootEl = document.createElement("a-entity");
+    rootEl.setAttribute("scale", `${stage.scale} ${stage.scale} ${stage.scale}`);
     imageStateEls = [];
 
-    // The focus image — reuses the same preloaded asset by id.
+    // Backing: one dark panel behind picture + strip. A laser no-op, so
+    // pointing at the panel never falls through to the dim.
+    const backing = document.createElement("a-plane");
+    backing.setAttribute("width", PANEL_W);
+    backing.setAttribute("height", BACK_TOP - BACK_BOTTOM);
+    backing.setAttribute("position", `0 ${(BACK_TOP + BACK_BOTTOM) / 2} -0.01`);
+    backing.setAttribute(
+      "material",
+      "color: #111111; shader: flat; opacity: 0.96; transparent: true; fog: false"
+    );
+    backing.setAttribute("class", CLICK());
+    rootEl.appendChild(backing);
+    imageStateEls.push({ el: backing, cls: CLICK() });
+    onTop(backing, ORDER().backing);
+
+    // The picture — the same preloaded asset, by id.
     const img = document.createElement("a-image");
     img.setAttribute("src", assetId);
-    img.setAttribute("width", VR_IMG);
-    img.setAttribute("height", VR_IMG);
-    img.setAttribute("position", "0 0 0");
-    img.setAttribute("class", "clickable"); // intercept so it doesn't close
-    focusEl.appendChild(img);
-    imageStateEls.push({ el: img, cls: "clickable" });
+    img.setAttribute("width", IMG);
+    img.setAttribute("height", IMG);
+    img.setAttribute("class", CLICK()); // no-op: don't close
+    rootEl.appendChild(img);
+    imageStateEls.push({ el: img, cls: CLICK() });
+    onTop(img, ORDER().image);
 
-    // Title (prominent) + year (secondary). Light text on the dark backing.
-    // NOTE: location is intentionally OMITTED — the default 3D font can't
-    // render its Vietnamese diacritics yet. A "location text will go here"
-    // slot is left below for the later font step.
-    const titleEl = makeText(title, { width: 2.4, color: "#ffffff" });
-    titleEl.setAttribute("position", "0 -1.0 0.02");
-    focusEl.appendChild(titleEl);
-    imageStateEls.push({ el: titleEl, cls: null });
+    // Strip text: title over year, in one canvas.
+    const strip = canvasPlane(PANEL_W, STRIP_H, function (ctx, w) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "#ffffff";
+      fitFont(ctx, title, TITLE_PX, 600, w - 60);
+      ctx.fillText(title, w / 2, 62);
+      if (year) {
+        ctx.fillStyle = "#b9b9b9";
+        ctx.font = `400 ${SMALL_PX}px ${FONT}`;
+        ctx.fillText(year, w / 2, 132);
+      }
+    });
+    strip.el.setAttribute("position", `0 ${STRIP_TOP - STRIP_H / 2} 0`);
+    rootEl.appendChild(strip.el);
+    imageStateEls.push({ el: strip.el, cls: null });
+    onTop(strip.el, ORDER().text);
 
-    const yearEl = makeText(year, { width: 1.6, color: "#b9b9b9" });
-    yearEl.setAttribute("position", "0 -1.28 0.02");
-    focusEl.appendChild(yearEl);
-    imageStateEls.push({ el: yearEl, cls: null });
-    // (location text will be added here later, once the diacritic font is in)
-
-    // Reveal-memory control, beside the image on the right. Clicking it enters
-    // MEMORY STATE (memory replaces the image in the central panel).
-    if (currentEntry && currentEntry.memory) {
-      const reveal = document.createElement("a-plane");
-      reveal.setAttribute("width", 0.85);
-      reveal.setAttribute("height", 0.22);
-      reveal.setAttribute("position", `${VR_IMG / 2 + 0.55} 0 0.02`);
-      reveal.setAttribute("material", panelMat("#2a2a2a", 0.95));
-      reveal.setAttribute("class", "clickable");
-      const revealLabel = makeText("reveal memory", {
-        width: 1.7,
-        color: "#eaeaea",
-      });
-      revealLabel.setAttribute("position", "0 0 0.01");
-      reveal.appendChild(revealLabel);
-      reveal.addEventListener("click", showMemory);
-      focusEl.appendChild(reveal);
-      imageStateEls.push({ el: reveal, cls: "clickable" });
-    }
-
-    // Audio control, below the reveal control. Replays / stops the spoken
-    // memory. It lives in the IMAGE STATE group, so it hides with the image
-    // when the memory is revealed — the audio itself keeps playing across that
-    // toggle (it belongs to the focused image, not the state).
-    const audioCtrl = document.createElement("a-plane");
-    audioCtrl.setAttribute("width", 0.85);
-    audioCtrl.setAttribute("height", 0.22);
-    audioCtrl.setAttribute("position", `${VR_IMG / 2 + 0.55} -0.3 0.02`);
-    audioCtrl.setAttribute("material", panelMat("#2a2a2a", 0.95));
-    audioCtrl.setAttribute("class", "clickable");
-    const audioLabel = makeText("Stop audio", { width: 1.7, color: "#eaeaea" });
-    audioLabel.setAttribute("position", "0 0 0.01");
-    audioCtrl.appendChild(audioLabel);
-    audioCtrl.addEventListener("click", function () {
+    // Button row: reveal memory (if there is one) + audio, side by side.
+    const buttons = [];
+    if (hasMemory) buttons.push(button("reveal memory", showMemory));
+    const audioBtn = button("Stop audio", function () {
       ZoneA.audio.toggle();
     });
-    focusEl.appendChild(audioCtrl);
-    imageStateEls.push({ el: audioCtrl, cls: "clickable" });
+    buttons.push(audioBtn);
+    const rowW = buttons.length * BTN_W + (buttons.length - 1) * BTN_GAP;
+    buttons.forEach(function (b, i) {
+      const x = -rowW / 2 + BTN_W / 2 + i * (BTN_W + BTN_GAP);
+      b.el.setAttribute("position", `${x} ${BTN_Y} 0`);
+      rootEl.appendChild(b.el);
+      imageStateEls.push({ el: b.el, cls: CLICK() });
+      onTop(b.el, ORDER().control);
+    });
 
-    // Play this image's spoken memory from the start. One reused audio element
-    // means switching images (openVRFocus calls closeVRFocus first) stops the
-    // previous clip before this one begins — never two at once.
+    stage.anchor.appendChild(rootEl);
+
+    // Play this picture's spoken memory from the start. One reused audio
+    // element: switching pictures (closeVRFocus first) stops the previous one.
     ZoneA.audio.setOnChange(function (playing) {
-      audioLabel.setAttribute("text", "value", playing ? "Stop audio" : "Replay audio");
+      audioBtn.setLabel(playing ? "Stop audio" : "Replay audio");
     });
     ZoneA.audio.playFor(stem);
 
-    sceneEl().appendChild(focusEl);
-
-    // Let the new meshes initialise, then refresh the laser targets.
-    requestAnimationFrame(refreshRaycasters);
+    requestAnimationFrame(window.FocusStage.refreshRaycasters);
   };
 
-  // Enter MEMORY STATE: hide the image, title, year and reveal control, and
-  // build a single dark card in the SAME central position the image occupied,
-  // with the memory text parented INSIDE it. The × control returns to IMAGE
-  // STATE. This is a toggle between two states in one place.
+  // MEMORY STATE: the picture group hides; a dark card, centred on the
+  // picture, carries the memory text, sized so the text always fits.
   function showMemory() {
-    if (memoryEl) return; // already in memory state
+    if (memoryEl || !stage) return;
     if (!currentEntry || !currentEntry.memory) return;
-
     setImageStateVisible(false);
 
-    // Centred over the image footprint (image is at "0 0"); a touch in front so
-    // it cleanly covers the now-hidden image.
-    const panelW = 1.9;
-    const panelH = 1.9;
-    const pad = 0.14; // inward padding from the panel edges
+    // Pick the largest text size whose wrapped lines fit the card's text
+    // area; the card then shrinks to the text (never past the max).
+    const textW = (CARD_MAX_W - 2 * CARD_PAD) * PX;
+    const maxTextH = (CARD_MAX_H - CARD_TOP_PAD - CARD_PAD) * PX;
+    const measure = document.createElement("canvas").getContext("2d");
+    let size = 60;
+    let lines;
+    for (; size >= 12; size -= 2) {
+      measure.font = `400 ${size}px ${FONT}`;
+      lines = wrap(measure, currentEntry.memory, textW);
+      if (lines.length * size * 1.4 <= maxTextH) break;
+    }
+    const lh = size * 1.4;
+    const cardH = Math.max(
+      0.5,
+      CARD_TOP_PAD + CARD_PAD + (lines.length * lh) / PX
+    );
 
-    // The ONE dark panel. It is also the memory root, so the text and close
-    // control live INSIDE it (parented), not at their own world position.
-    memoryEl = document.createElement("a-plane");
-    memoryEl.setAttribute("width", panelW);
-    memoryEl.setAttribute("height", panelH);
-    memoryEl.setAttribute("position", "0 0 0.02");
-    memoryEl.setAttribute("material", panelMat("#111111", 0.92));
-    memoryEl.setAttribute("class", "clickable"); // no-op: don't fall through
-
-    // Memory body text — child of the panel, anchored to its top-left corner
-    // and padded inward, wrapped to the panel width so it stays inside the card.
-    const mtext = makeText(currentEntry.memory, {
-      width: panelW - pad * 2,
-      align: "left",
-      anchor: "left", // start at the left edge; never spill past it
-      baseline: "top", // start at the top; flow downward
-      color: "#e6e6e6",
-      wrapCount: 32,
+    const card = canvasPlane(CARD_MAX_W, cardH, function (ctx, w, h) {
+      roundRect(ctx, 0, 0, w, h, 24);
+      ctx.fillStyle = "#111111";
+      ctx.fill();
+      ctx.fillStyle = "#e6e6e6";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.font = `400 ${size}px ${FONT}`;
+      const x = CARD_PAD * PX;
+      const y0 = CARD_TOP_PAD * PX;
+      lines.forEach(function (l, i) {
+        ctx.fillText(l, x, y0 + i * lh + (lh - size) / 2);
+      });
     });
-    mtext.setAttribute(
-      "position",
-      `${-panelW / 2 + pad} ${panelH / 2 - 0.3} 0.01`
-    );
-    memoryEl.appendChild(mtext);
+    memoryEl = card.el;
+    memoryEl.setAttribute("class", CLICK()); // no-op: don't fall through
+    memoryEl.setAttribute("position", "0 0 0.01");
 
-    // Close (×) control, top-right corner of the panel → back to IMAGE STATE.
-    const close = document.createElement("a-plane");
-    close.setAttribute("width", 0.18);
-    close.setAttribute("height", 0.18);
-    close.setAttribute(
+    // × back to the picture, top-right.
+    const close = canvasPlane(CLOSE_SIZE, CLOSE_SIZE, function (ctx, w, h) {
+      roundRect(ctx, 2, 2, w - 4, h - 4, 18);
+      ctx.fillStyle = "#2a2a2a";
+      ctx.fill();
+      ctx.strokeStyle = "#eaeaea";
+      ctx.lineWidth = 8;
+      ctx.lineCap = "round";
+      const m = w * 0.32;
+      ctx.beginPath();
+      ctx.moveTo(m, m);
+      ctx.lineTo(w - m, h - m);
+      ctx.moveTo(w - m, m);
+      ctx.lineTo(m, h - m);
+      ctx.stroke();
+    });
+    close.el.setAttribute("class", CLICK());
+    close.el.setAttribute(
       "position",
-      `${panelW / 2 - 0.16} ${panelH / 2 - 0.16} 0.02`
+      `${CARD_MAX_W / 2 - 0.05 - CLOSE_SIZE / 2} ${cardH / 2 - 0.05 - CLOSE_SIZE / 2} 0.01`
     );
-    close.setAttribute("material", panelMat("#2a2a2a", 1));
-    close.setAttribute("class", "clickable");
-    const closeLabel = makeText("x", { width: 0.7, color: "#eaeaea" });
-    closeLabel.setAttribute("position", "0 0 0.01");
-    close.appendChild(closeLabel);
-    close.addEventListener("click", hideMemory);
-    memoryEl.appendChild(close);
+    close.el.addEventListener("click", hideMemory);
+    memoryEl.appendChild(close.el);
 
-    focusEl.appendChild(memoryEl);
-    requestAnimationFrame(refreshRaycasters);
+    rootEl.appendChild(memoryEl);
+    onTop(memoryEl, ORDER().image);
+    onTop(close.el, ORDER().control);
+    requestAnimationFrame(window.FocusStage.refreshRaycasters);
   }
 
-  // Return to IMAGE STATE: remove the memory card and show the image group.
   function hideMemory() {
     if (memoryEl && memoryEl.parentNode) memoryEl.parentNode.removeChild(memoryEl);
     memoryEl = null;
     setImageStateVisible(true);
-    refreshRaycasters();
+    window.FocusStage.refreshRaycasters();
   }
 
-  // Close the whole VR focus view and restore the scene. The memory card (if
-  // open) is a child of focusEl and is removed with it; nulling memoryEl and
-  // clearing imageStateEls resets to IMAGE STATE for the next open.
+  // Close the whole view: stop the clip, drop the content, close the stage.
+  // Also the stage's own close path (exit-vr, or another stage opening).
   function closeVRFocus() {
     ZoneA.audio.stop(); // never let the clip outlive the focus view
     ZoneA.audio.clearOnChange();
-    if (focusEl && focusEl.parentNode) focusEl.parentNode.removeChild(focusEl);
-    if (dimEl && dimEl.parentNode) dimEl.parentNode.removeChild(dimEl);
-    focusEl = null;
-    dimEl = null;
+    // Last in, first out, so nested registrations unwind cleanly.
+    restores.reverse().forEach(function (r) {
+      r();
+    });
+    restores = [];
+    const s = stage;
+    stage = null;
+    if (s) s.close(); // removes the anchor (and rootEl with it) + the dim
+    disposables.forEach(function (d) {
+      d.dispose();
+    });
+    disposables = [];
+    rootEl = null;
     memoryEl = null;
     imageStateEls = [];
     currentEntry = null;
-    refreshRaycasters();
   }
 
   window.closeVRFocus = closeVRFocus; // exposed for completeness
