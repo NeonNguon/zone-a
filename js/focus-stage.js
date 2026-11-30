@@ -343,6 +343,9 @@
     const restoreDim = onTop(dim, ORDER.dim);
     if (opts.onDimClick) {
       dim.addEventListener("click", function () {
+        // During the guided tour the tour owns closing (js/tour.js): a
+        // trigger on the empty dim is its "Next", not "close".
+        if (window.Tour && window.Tour.active) return;
         if (stage.isOpen) opts.onDimClick();
       });
     }

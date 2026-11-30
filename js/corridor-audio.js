@@ -375,6 +375,22 @@ AFRAME.registerComponent("corridor-audio", {
     this.el.sceneEl.addBehavior(this); // now there is something to watch
   },
 
+  // Inside the click that starts the guided tour (js/tour.js): the tour
+  // enters the corridor after a fade, outside any gesture, so the elements
+  // are built and given their play() + pause() now — silent (the gains start
+  // at 0 and the pause comes in the same task), but on iOS it is what lets
+  // start() play them later. Builds the graph early: the tour will visit.
+  unlock: function () {
+    if (!this.data.enabled || this.running) return;
+    AudioKit.resume();
+    if (!this.build()) return;
+    [this.corridor.el].concat(this.street.map((s) => s.el)).forEach((el) => {
+      const p = el.play();
+      el.pause();
+      if (p && p.catch) p.catch(function () {});
+    });
+  },
+
   stop: function () {
     if (!this.built || !this.running) return;
     this.running = false;

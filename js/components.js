@@ -136,6 +136,7 @@ AFRAME.registerComponent("smooth-locomotion", {
   },
   tick: function (time, delta) {
     if (!this.el.sceneEl.is("vr-mode")) return; // VR only
+    if (window.Tour && window.Tour.active) return; // the guided tour moves you
     const dead = 0.15;
     if (Math.abs(this.stick.x) < dead && Math.abs(this.stick.y) < dead) return;
 
@@ -199,6 +200,7 @@ AFRAME.registerComponent("stick-turn", {
 
     this.onStick = (e) => {
       if (!this.el.sceneEl.is("vr-mode")) return; // VR only
+      if (window.Tour && window.Tour.active) return; // the guided tour turns you
       const x = e.detail.x;
       this.x = x;
       if (this.mode !== "snap") return;
@@ -261,6 +263,7 @@ AFRAME.registerComponent("stick-turn", {
     if (!this.el.sceneEl.is("vr-mode")) return;
     this.pollClick();
     if (this.mode !== "smooth") return;
+    if (window.Tour && window.Tour.active) return; // the guided tour turns you
     const dead = 0.2;
     const ax = Math.abs(this.x);
     if (ax < dead) return;

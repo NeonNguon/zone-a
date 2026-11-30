@@ -30,65 +30,19 @@
 // (the Zone B map, unwalkable, manages its own).
 //
 // Per bench: one invisible hit box over seat and back (the terminals'
-// recipe), one label plane, shown only while pointed at. The fade is ONE
-// full-view quad on the camera shared by all benches, drawn only mid-fade.
+// recipe), one label plane, shown only while pointed at. The fade is the
+// shared ScreenFade (js/screen-fade.js): one full-view quad on the camera,
+// drawn only mid-fade.
 // ================================================================
 
-// Shared by every bench: who is sitting where, and the fade.
+// Shared by every bench: who is sitting where. The fade itself is the
+// shared ScreenFade (js/screen-fade.js) — the guided tour fades with it too.
 const BenchSit = {
   seated: null, // the bench-sit component currently sat on, or null
-  fadeMesh: null,
-  fadeMat: null,
-  fade: null, // { from, to, t0, dur, done }
-
-  // One full-view quad, on the camera, the transition-glitch way (NDC
-  // vertex shader, so it covers each eye in VR). Built on first use.
-  ensureFade: function () {
-    if (this.fadeMesh) return;
-    const camEl = document.getElementById("camera");
-    if (!camEl) return;
-    this.fadeMat = new THREE.ShaderMaterial({
-      uniforms: { uA: { value: 0 } },
-      vertexShader:
-        "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
-      fragmentShader:
-        "uniform float uA; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, uA); }",
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    });
-    this.fadeMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.fadeMat);
-    this.fadeMesh.frustumCulled = false;
-    this.fadeMesh.renderOrder = 10000;
-    this.fadeMesh.visible = false;
-    camEl.object3D.add(this.fadeMesh);
-  },
 
   // Fade to black (cb at full black), then back. Ignored mid-fade.
   dip: function (cb) {
-    this.ensureFade();
-    if (!this.fadeMesh || this.fade) return false;
-    const now = performance.now();
-    this.fade = {
-      from: 0, to: 1, t0: now, dur: 180,
-      done: () => {
-        cb();
-        this.fade = { from: 1, to: 0, t0: performance.now(), dur: 260, done: null };
-      },
-    };
-    this.fadeMesh.visible = true;
-    return true;
-  },
-
-  stepFade: function () {
-    const f = this.fade;
-    if (!f) return;
-    const k = Math.min(1, (performance.now() - f.t0) / f.dur);
-    this.fadeMat.uniforms.uA.value = f.from + (f.to - f.from) * k;
-    if (k < 1) return;
-    this.fade = null;
-    if (f.done) f.done();
-    else this.fadeMesh.visible = false;
+    return window.ScreenFade.dip(cb, 180, 260);
   },
 };
 
@@ -301,12 +255,6 @@ AFRAME.registerComponent("bench-sit", {
   },
 
   tick: function () {
-    // The shared fade steps once a frame, from whichever bench ticks first.
-    if (BenchSit.fade && BenchSit.fadeOwner !== this) {
-      if (!BenchSit.fadeOwner || !BenchSit.fadeOwner.el.isPlaying) BenchSit.fadeOwner = this;
-    }
-    if (BenchSit.fadeOwner === this) BenchSit.stepFade();
-
     if (this.label.visible) {
       // Turn the label to the camera, about Y only.
       const cam = this.el.sceneEl.camera;
@@ -318,7 +266,7 @@ AFRAME.registerComponent("bench-sit", {
       }
     }
 
-    if (BenchSit.seated !== this || BenchSit.fade) return;
+    if (BenchSit.seated !== this || window.ScreenFade.busy()) return;
     const camObj = document.getElementById("camera").object3D;
     camObj.getWorldPosition(this._v);
     const dx = this._v.x - this.anchor.x;
@@ -330,7 +278,6 @@ AFRAME.registerComponent("bench-sit", {
 
   remove: function () {
     if (BenchSit.seated === this) this.release(new THREE.Vector3(0, 0, 0));
-    if (BenchSit.fadeOwner === this) BenchSit.fadeOwner = null;
     this.hitEl.removeEventListener("mouseenter", this.onEnter);
     this.hitEl.removeEventListener("mouseleave", this.onLeave);
     this.hitEl.removeEventListener("click", this.onClick);

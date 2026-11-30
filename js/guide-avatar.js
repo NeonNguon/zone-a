@@ -474,8 +474,12 @@ AFRAME.registerComponent("guide-avatar", {
     if (d.backOn && this.lines.back) {
       this.onBack = () => {
         clearTimeout(this.backTimer);
+        // The guided tour (js/tour.js) plays his lines itself: while it runs
+        // he never speaks unprompted. (The event still counts for doneOn etc.)
+        if (window.Tour && window.Tour.active) return;
         this.backTimer = setTimeout(() => {
           const v = this.voiceEl;
+          if (window.Tour && window.Tour.active) return;
           if (!this.isShown() || (!v.paused && !v.ended)) return;
           this.playVoice("back");
         }, d.backDelay);
@@ -743,6 +747,22 @@ AFRAME.registerComponent("guide-avatar", {
   // page-level event, and the corridor's emitter hangs on the bicycle, right
   // across from the corridor's guide. On the way back up, keep the duck if a
   // memory is still speaking, so the guide never un-ducks over one.
+  // Called inside the click that starts the guided tour: the tour plays his
+  // voice later, after a fade, outside any gesture — and iOS lets a media
+  // element play from code only once it has been played inside one. A
+  // play() + pause() in the same task makes no sound (the element is not
+  // even routed into the AudioContext until his first line) but marks the
+  // element as started by the visitor. Only while he is silent; once.
+  unlockVoice: function () {
+    const v = this.voiceEl;
+    if (!v || this.voiceUnlocked) return;
+    this.voiceUnlocked = true;
+    if (!v.paused && !v.ended) return;
+    const p = v.play();
+    v.pause();
+    if (p && p.catch) p.catch(function () {});
+  },
+
   duckOthers: function (on) {
     const memory = !!(window.ZoneA && ZoneA.audio && ZoneA.audio.isPlaying());
     this.el.sceneEl.emit("zonea-memory", { playing: on || memory }, false);

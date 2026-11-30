@@ -60,6 +60,9 @@
     <!-- Sitting on the benches: every terrazzo-bench attaches it (its
          `sittable`, on by default). Point, click, sit; click or move to get
          up. See js/bench-sit.js. -->
+    <!-- The one full-view black fade (on the camera), shared by the benches
+         and the guided tour. BEFORE bench-sit.js. See js/screen-fade.js. -->
+    <script src="js/screen-fade.js?v=20261130-0848"></script>
     <script src="js/bench-sit.js?v=20261130-0848"></script>
     <!-- PropKit — the small furniture (seat row, low table, child's bike,
          plastic bag), primitives + runtime canvases like the bench, but as
@@ -128,6 +131,11 @@
     <!-- Freestanding video screen (the lottery animation on the park square),
          streamed, playing only while you are near. See js/video-screen.js. -->
     <script src="js/video-screen.js?v=20261130-0848"></script>
+    <!-- THE GUIDED TOUR: the engine (window.Tour) and its stops
+         (window.TourScript, plain data: edit js/tour-script.js to change the
+         tour). AFTER everything it drives. See js/tour.js. -->
+    <script src="js/tour.js?v=20261130-0848"></script>
+    <script src="js/tour-script.js?v=20261130-0848"></script>
 
     <!-- Desktop focus-overlay styles. -->
     <link rel="stylesheet" href="css/focus.css?v=20261130-0848" />
@@ -1889,7 +1897,7 @@
 
       <!-- Desktop mouse cursor + raycaster (rayOrigin: mouse). Limits hits to
            .clickable and emits mouseenter/mouseleave/click on the images. -->
-      <a-entity cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-entity>
+      <a-entity id="mouse-cursor" cursor="rayOrigin: mouse" raycaster="objects: .clickable"></a-entity>
 
       <!-- GUIDE AVATAR: the artist, a flat video cut-out standing on the floor
            and turning (about Y only) to face the visitor. A "click to

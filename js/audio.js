@@ -162,6 +162,21 @@ window.AudioKit = (function () {
 
     isPlaying: isPlaying,
 
+    // Inside the click that starts the guided tour (js/tour.js): play() +
+    // pause() in the same task, so iOS counts the ONE reused element as
+    // started by the visitor and later lets the tour play memories after a
+    // fade, outside a gesture. Silent: paused before a sample is output.
+    // The element gets the first memory's src if it has none yet (playFor
+    // replaces it anyway). Never touches a clip that is playing.
+    unlock: function () {
+      ensureEl();
+      if (isPlaying()) return;
+      if (!el.getAttribute("src")) el.src = ZoneA.audioPathFromStem("ATPIHL1");
+      const p = el.play();
+      el.pause();
+      if (p && p.catch) p.catch(function () {});
+    },
+
     // The active focus view registers a label updater on open and clears it
     // on close, so only the currently visible control reflects playback state.
     setOnChange: function (fn) {
