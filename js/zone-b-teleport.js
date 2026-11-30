@@ -596,29 +596,7 @@ AFRAME.registerComponent("zone-b-teleport", {
       this.cameraEl.components["transition-glitch"];
     const cut = () => {
       TeleportRig.go(target, faceDeg);
-      if (this.mapRootEl) {
-        this.mapRootEl.setAttribute("zone-b-map-root", "shown", showMap);
-      }
-      // Keep the rig-collision clamp from fighting this jump. The map is ~400 m
-      // out, far outside the walkable region, so the clamp would drag the rig
-      // straight back. Disable it on arrival at the map; re-enable it + resync
-      // last-valid on the return jump (the rig has just landed at the return
-      // spot, which IS inside the walkable region). Guarded so the teleport
-      // still works if the collider isn't present.
-      const rigEl = document.getElementById("rig");
-      const collider =
-        rigEl && rigEl.components && rigEl.components["rig-collision"];
-      if (collider) {
-        if (showMap) {
-          collider.setActive(false); // going to the map — stop clamping
-        } else {
-          collider.setActive(true); // back in the exhibition — clamp again
-          collider.resync(); // seed last-valid to the return spot (no snap-back)
-        }
-      }
-      // Say so, page-wide, when the visitor is back from the map: the park
-      // guide (avatar A) has something new to tell them (guide-avatar's doneOn).
-      if (!showMap) this.el.sceneEl.emit("zonebreturned", null, false);
+      this.setMap(showMap);
     };
     if (!glitch) {
       console.warn("zone-b-teleport: no transition-glitch on camera; hard cut");
@@ -629,6 +607,37 @@ AFRAME.registerComponent("zone-b-teleport", {
     glitch.trigger(cut, () => {
       this.busy = false;
     });
+  },
+
+  // Everything arriving on (`showMap` true) or leaving the floor map does,
+  // apart from moving the visitor: the map shown or hidden, the clamp parked
+  // or resumed + resynced, `zonebreturned` on the way back. Run right AFTER
+  // the rig has moved. The terminals' jump is TeleportRig.go plus exactly
+  // this; the guided tour (js/tour.js) calls it on its own at full black.
+  setMap: function (showMap) {
+    if (this.mapRootEl) {
+      this.mapRootEl.setAttribute("zone-b-map-root", "shown", showMap);
+    }
+    // Keep the rig-collision clamp from fighting this jump. The map is ~400 m
+    // out, far outside the walkable region, so the clamp would drag the rig
+    // straight back. Disable it on arrival at the map; re-enable it + resync
+    // last-valid on the return jump (the rig has just landed at the return
+    // spot, which IS inside the walkable region). Guarded so the teleport
+    // still works if the collider isn't present.
+    const rigEl = document.getElementById("rig");
+    const collider =
+      rigEl && rigEl.components && rigEl.components["rig-collision"];
+    if (collider) {
+      if (showMap) {
+        collider.setActive(false); // going to the map — stop clamping
+      } else {
+        collider.setActive(true); // back in the exhibition — clamp again
+        collider.resync(); // seed last-valid to the return spot (no snap-back)
+      }
+    }
+    // Say so, page-wide, when the visitor is back from the map: the park
+    // guide (avatar A) has something new to tell them (guide-avatar's doneOn).
+    if (!showMap) this.el.sceneEl.emit("zonebreturned", null, false);
   },
 
   remove: function () {

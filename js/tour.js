@@ -243,6 +243,83 @@
     },
   };
 
+  // THE SUB-SPACES, parked 400 m out. Entering and leaving runs the same
+  // side effects the booths and map terminals run (zone-a-teleport's
+  // setCorridor, zone-b-teleport's setMap), minus their glitch and their
+  // fixed landing spot: the tour moves the visitor itself.
+  function comp(id, name) {
+    const el = document.getElementById(id);
+    return (el && el.components && el.components[name]) || null;
+  }
+  function onceOn(id, event, cb) {
+    const el = document.getElementById(id);
+    if (!el) return cb();
+    el.addEventListener(event, cb, { once: true });
+  }
+
+  Tour.spaces.corridor = {
+    isCurrent: function () {
+      const c = comp("zone-a-corridor", "corridor-root");
+      return !!(c && c.data.shown);
+    },
+    ready: function () {
+      const c = comp("zone-a-corridor", "corridor-root");
+      return !!(c && c.built);
+    },
+    whenReady: function (cb) {
+      onceOn("zone-a-corridor", "zoneacorridorbuilt", cb);
+    },
+    enter: function () {
+      const t = comp("zone-a-teleport", "zone-a-teleport");
+      if (t) t.setCorridor(true);
+    },
+    leave: function () {
+      const t = comp("zone-a-teleport", "zone-a-teleport");
+      if (t) t.setCorridor(false);
+    },
+    walkable: function (x, z) {
+      const c = collider();
+      return !c || c.isWalkable(x, z);
+    },
+  };
+
+  Tour.spaces.map = {
+    isCurrent: function () {
+      const c = comp("zone-b-map", "zone-b-map-root");
+      return !!(c && c.data.shown);
+    },
+    ready: function () {
+      const b = comp("zone-b-map-board", "map-board");
+      return !!(b && b.built);
+    },
+    whenReady: function (cb) {
+      onceOn("zone-b-map-board", "zonebmapbuilt", cb);
+    },
+    enter: function () {
+      const t = comp("zone-b-teleport", "zone-b-teleport");
+      if (t) t.setMap(true);
+    },
+    leave: function () {
+      const t = comp("zone-b-teleport", "zone-b-teleport");
+      if (t) t.setMap(false);
+    },
+    // Not in the walkable union (the clamp is parked out there): the board's
+    // own footprint, plus a margin for the arrival edge in front of it.
+    walkable: function (x, z) {
+      const root = document.getElementById("zone-b-map");
+      const b = comp("zone-b-map-board", "map-board");
+      if (!root || !b || b.width == null) return true;
+      const m = root.object3D.position;
+      const gap = b.data.gapBehindWall;
+      const margin = 1.5;
+      return (
+        x >= m.x + gap - margin &&
+        x <= m.x + gap + b.depth + margin &&
+        Math.abs(z - m.z) <= b.width / 2 + margin
+      );
+    },
+  };
+
   Tour.currentSpace = function () {
     const names = Object.keys(Tour.spaces);
     for (let i = 0; i < names.length; i++) {

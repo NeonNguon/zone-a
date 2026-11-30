@@ -6451,50 +6451,7 @@ AFRAME.registerComponent("zone-a-teleport", {
           TeleportRig.yawToward(this.returnSpawn, this.boothPos)
         );
       }
-      this.corridorEl.setAttribute("corridor-root", "shown", out);
-      // Say so, page-wide, when the visitor is home: the foyer's guide
-      // welcomes them back (guide-avatar's backOn).
-      if (!out) this.el.sceneEl.emit("zoneareturned", null, false);
-
-      // THE SOUND, started and stopped from INSIDE this click. That matters:
-      // an AudioContext created outside a user gesture starts suspended on
-      // Quest and mobile and never makes a sound, and this cut IS the gesture
-      // that brings the visitor into the corridor. corridor-audio.start()
-      // calls AudioKit.resume() before it plays anything, for the same reason.
-      const ca =
-        this.corridorEl.components && this.corridorEl.components["corridor-audio"];
-      if (ca) {
-        if (out) ca.start();
-        else ca.stop();
-      }
-
-      // The clamp STAYS ON both ways round (unlike the map jump): the corridor
-      // registers its own walkable rectangles with rig-collision, so it is
-      // inside the walkable union and the clamp is what gives it walls. The
-      // 400 m jump itself trips rig-collision's teleport safety net, which
-      // suspends the clamp for exactly as long as it takes the visitor to be
-      // inside a registered rect again — resync() lands last-valid on the
-      // arrival spot so there is no snap-back either way.
-      const rigEl = document.getElementById("rig");
-      const collider = rigEl && rigEl.components && rigEl.components["rig-collision"];
-      if (collider) {
-        collider.setActive(true);
-        collider.resync();
-      }
-
-      // The VR focus view is sized for the open gallery; inside a 3.2 × 4 m
-      // apartment it needs to sit closer (dimRadius is no longer read). Set the
-      // override on arrival, clear it on the way home (js/focus-vr.js reads it
-      // at open time; the desktop overlay is untouched either way).
-      window.ZoneA = window.ZoneA || {};
-      if (out) {
-        window.ZoneA.focusVR = {
-          distance: cr.focusDistance,
-          dimRadius: cr.focusDimRadius,
-        };
-      } else {
-        delete window.ZoneA.focusVR;
-      }
+      this.setCorridor(out, cr);
     };
 
     if (!glitch) {
@@ -6508,6 +6465,62 @@ AFRAME.registerComponent("zone-a-teleport", {
     // leaving this booth stuck busy for the rest of the session. (There are
     // two teleport managers now, sharing the one glitch on the camera.)
     if (!glitch.trigger(cut, () => { this.busy = false; })) this.busy = false;
+  },
+
+  // Everything entering (`out` true) or leaving the corridor does, apart from
+  // moving the visitor: the corridor shown or hidden, `zoneareturned` on the
+  // way home, its sound started or stopped, the clamp resynced, the VR focus
+  // override set or cleared. Run right AFTER the rig has moved (the resync
+  // reads where the visitor now stands). The booths' jump is TeleportRig.go
+  // plus exactly this; the guided tour (js/tour.js) calls it on its own at
+  // full black, after its own move.
+  setCorridor: function (out, cr) {
+    cr = cr || this.corridorConfig();
+    if (!cr) return;
+    this.corridorEl.setAttribute("corridor-root", "shown", out);
+    // Say so, page-wide, when the visitor is home: the foyer's guide
+    // welcomes them back (guide-avatar's backOn).
+    if (!out) this.el.sceneEl.emit("zoneareturned", null, false);
+
+    // THE SOUND, started and stopped from INSIDE this click. That matters:
+    // an AudioContext created outside a user gesture starts suspended on
+    // Quest and mobile and never makes a sound, and this cut IS the gesture
+    // that brings the visitor into the corridor. corridor-audio.start()
+    // calls AudioKit.resume() before it plays anything, for the same reason.
+    const ca =
+      this.corridorEl.components && this.corridorEl.components["corridor-audio"];
+    if (ca) {
+      if (out) ca.start();
+      else ca.stop();
+    }
+
+    // The clamp STAYS ON both ways round (unlike the map jump): the corridor
+    // registers its own walkable rectangles with rig-collision, so it is
+    // inside the walkable union and the clamp is what gives it walls. The
+    // 400 m jump itself trips rig-collision's teleport safety net, which
+    // suspends the clamp for exactly as long as it takes the visitor to be
+    // inside a registered rect again — resync() lands last-valid on the
+    // arrival spot so there is no snap-back either way.
+    const rigEl = document.getElementById("rig");
+    const collider = rigEl && rigEl.components && rigEl.components["rig-collision"];
+    if (collider) {
+      collider.setActive(true);
+      collider.resync();
+    }
+
+    // The VR focus view is sized for the open gallery; inside a 3.2 × 4 m
+    // apartment it needs to sit closer (dimRadius is no longer read). Set the
+    // override on arrival, clear it on the way home (js/focus-vr.js reads it
+    // at open time; the desktop overlay is untouched either way).
+    window.ZoneA = window.ZoneA || {};
+    if (out) {
+      window.ZoneA.focusVR = {
+        distance: cr.focusDistance,
+        dimRadius: cr.focusDimRadius,
+      };
+    } else {
+      delete window.ZoneA.focusVR;
+    }
   },
 
   remove: function () {
