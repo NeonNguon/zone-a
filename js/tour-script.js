@@ -52,6 +52,12 @@
 //       Next; leave count out for all of them
 //   { type: "map", target: "#zone-b-map-board", count: 5 }
 //       that many places on the map, spread across it, one per Next
+//   { type: "spheres", target: "#zone-b-map-board" }
+//       the visitor clicks the map's spheres themselves; Next closes the
+//       open picture, or goes on
+//   { type: "teleport", target: "#terminal-a" }
+//       the visitor clicks that teleport terminal themselves (Next does it
+//       too); the next stop should be where its jump lands
 //   { type: "film", target: "#zone-c" }
 //       the first Next starts the film, the next one ends the tour
 //
@@ -320,11 +326,21 @@ window.TourScript = [
     action: { type: "none" },
   },
   {
+    id: "to-map",
+    section: "The Lottery of Forgotten Dreams",
+    space: "main",
+    label: "To the map",
+    // In front of the terminal beside the statement. The visitor clicks it
+    // (trigger in VR) and its own jump takes them onto the map.
+    stand: { target: "#terminal-a", front: 1.6 },
+    action: { type: "teleport", target: "#terminal-a" },
+  },
+  {
     id: "map",
     section: "The Lottery of Forgotten Dreams",
     space: "map",
     label: "The map",
-    // Where the map terminal lands you: its near edge, looking across it.
+    // Where the terminal's jump lands: the map's near edge, looking across.
     stand: { target: "#terminal-b", front: 1.2, look: "#terminal-b-far" },
     action: { type: "none" },
   },
@@ -333,8 +349,19 @@ window.TourScript = [
     section: "The Lottery of Forgotten Dreams",
     space: "map",
     label: "Places on the map",
+    // The visitor clicks the spheres themselves.
     stand: { target: "#terminal-b", front: 1.2, look: "#terminal-b-far" },
-    action: { type: "map", target: "#zone-b-map-board", count: 5 },
+    action: { type: "spheres", target: "#zone-b-map-board" },
+  },
+  {
+    id: "map-exit",
+    section: "The Lottery of Forgotten Dreams",
+    space: "map",
+    label: "Back to the park",
+    // In front of the EXIT terminal behind the arrival spot; the visitor
+    // clicks it and is back beside the statement in the park.
+    stand: { target: "#terminal-b", front: 1.6 },
+    action: { type: "teleport", target: "#terminal-b" },
   },
   {
     id: "onwards",

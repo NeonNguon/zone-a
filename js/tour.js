@@ -30,6 +30,8 @@
 //                          otherwise stop it, travel on, start the next one
 //   Tour.skipSection()     on to the first stop of the next section
 //   Tour.stop()            "Explore freely": end the tour where you stand
+//   Tour.advance()         on to the next stop without the action's next()
+//                          (an action that moved the visitor itself)
 //   Tour.active / Tour.index / Tour.traveling / Tour.finished
 //   Tour.travel(stop, done)  ALL movement between stops goes through here
 //
@@ -123,6 +125,11 @@
     const s = scene();
     return !!(s && s.is("vr-mode"));
   }
+
+  // Redraw the prompt now (an action whose state changed by itself).
+  Tour.refresh = function () {
+    if (Tour.active) render();
+  };
 
   Tour.state = function () {
     const stop = current();
@@ -528,6 +535,23 @@
         return;
       }
     }
+    goTo(Tour.index + 1);
+  };
+
+  // On to the next stop WITHOUT asking the current action first: for an
+  // action that has moved the visitor itself (a teleport terminal's own
+  // jump) and is done. An "Explore freely" pressed during that jump is
+  // honoured here.
+  Tour.advance = function () {
+    if (!Tour.active) return;
+    if (pendingStop) {
+      const opts = pendingStop;
+      pendingStop = null;
+      Tour.traveling = false;
+      Tour.stop(opts);
+      return;
+    }
+    if (Tour.traveling) return;
     goTo(Tour.index + 1);
   };
 

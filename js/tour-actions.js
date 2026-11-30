@@ -342,6 +342,128 @@
     },
   };
 
+  // ---- letting the visitor click -------------------------------------------
+  // The tour's raycasters target only Tour.CLASS; these give it to chosen
+  // scene objects for one stop, and take it back.
+  function grant(els) {
+    els.forEach(function (el) {
+      el.classList.add(Tour.CLASS);
+    });
+    if (window.FocusStage) FocusStage.refreshRaycasters();
+    const mouse = document.getElementById("mouse-cursor");
+    const rc = mouse && mouse.components && mouse.components.raycaster;
+    if (rc) rc.refreshObjects();
+  }
+  function revoke(els) {
+    els.forEach(function (el) {
+      el.classList.remove(Tour.CLASS);
+    });
+    if (window.FocusStage) FocusStage.refreshRaycasters();
+    const mouse = document.getElementById("mouse-cursor");
+    const rc = mouse && mouse.components && mouse.components.raycaster;
+    if (rc) rc.refreshObjects();
+  }
+
+  // ---- spheres: the visitor clicks the map's spheres themselves --------------
+  // Every sphere is clickable for this stop (map-focus answers as it does
+  // outside a tour). Next closes the picture that is open; with none open,
+  // the tour moves on. Finished once one has been opened.
+  Tour.actions.spheres = {
+    modal: true,
+    mf: null,
+    start: function (stop, onFinished) {
+      const mf = component(stop, "map-focus");
+      const board = mf && mf.el.components["map-board"];
+      if (!mf || !board) return onFinished();
+      this.mf = mf;
+      this.targets = (board.targets || []).slice();
+      grant(this.targets);
+      this.onOpen = function () {
+        if (mf.focused) onFinished();
+        Tour.refresh(); // "close the picture" now
+      };
+      mf.el.addEventListener("click", this.onOpen);
+    },
+    next: function () {
+      const mf = this.mf;
+      if (!mf || !mf.focused) return false;
+      if (this.isOpen()) dismissWhenIdle(mf, Tour.refresh);
+      return true; // closing the picture is this press (or it is closing)
+    },
+    stop: function () {
+      const mf = this.mf;
+      this.mf = null;
+      if (!mf) return;
+      mf.el.removeEventListener("click", this.onOpen);
+      revoke(this.targets || []);
+      dismissWhenIdle(mf);
+    },
+    // A picture is open: revealed, and (on the web) its overlay still up —
+    // the overlay hides at once, `focused` clears after the fly-back.
+    isOpen: function () {
+      const mf = this.mf;
+      if (!mf || !mf.focused) return false;
+      return mf.mode === "vr" || !!(mf.overlay && mf.overlay.classList.contains("visible"));
+    },
+    prompt: function () {
+      if (!this.mf) return null;
+      return this.isOpen() ? "close" : "spheres";
+    },
+  };
+
+  // ---- teleport: the visitor uses a teleport terminal themselves ------------
+  // Only that terminal is clickable; its own glitch jump takes them (the
+  // zone-b-teleport / zone-a-teleport manager does everything a click does
+  // outside a tour). Next does the same jump, as a fallback. Once the glitch
+  // has cleared, the tour goes on to the next stop (put that stop where the
+  // jump lands, and it needs no fade).
+  Tour.actions.teleport = {
+    el: null,
+    start: function (stop, onFinished) {
+      const el = Tour.resolve(stop.action && stop.action.target);
+      if (!el) {
+        console.warn("[tour] stop '" + stop.id + "': no terminal " + (stop.action && stop.action.target));
+        return onFinished();
+      }
+      this.el = el;
+      this.jumping = false;
+      this.hits = Array.prototype.slice.call(el.querySelectorAll(".clickable"));
+      grant(this.hits);
+      this.onClick = () => this.jumped();
+      el.addEventListener("click", this.onClick);
+      onFinished(); // nothing to wait for: the prompt says what to do
+    },
+    // The terminal was used (by the visitor's click, or by Next): wait for
+    // the jump's glitch to clear, then go on.
+    jumped: function () {
+      if (this.jumping) return;
+      this.jumping = true;
+      Tour.traveling = true; // no Next / Skip mid-jump
+      const cam = document.getElementById("camera");
+      const glitch = cam && cam.components["transition-glitch"];
+      const done = () => {
+        Tour.traveling = false;
+        Tour.advance();
+      };
+      if (cam && glitch && glitch.active) cam.addEventListener("glitchdone", done, { once: true });
+      else setTimeout(done, 0);
+    },
+    next: function () {
+      if (!this.el || this.jumping) return true;
+      this.el.emit("click"); // the terminal's own handler jumps
+      return true;
+    },
+    stop: function () {
+      if (!this.el) return;
+      this.el.removeEventListener("click", this.onClick);
+      revoke(this.hits || []);
+      this.el = null;
+    },
+    prompt: function () {
+      return this.el && !this.jumping ? "teleport" : null;
+    },
+  };
+
   // ---- film ----------------------------------------------------------------
   // Never auto-plays: the video needs a gesture, so the first Next starts it
   // from inside the press handler itself.

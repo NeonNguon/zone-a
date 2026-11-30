@@ -53,6 +53,12 @@
     filmVR: "Pull the trigger to start the film",
     filmScreen: "Press Next to start the film",
     loading: "Loading…",
+    teleportVR: "Point at the yellow terminal and pull the trigger to teleport",
+    teleportScreen: "Click the yellow terminal to teleport",
+    spheresVR: "Point at a sphere and pull the trigger to see its picture",
+    spheresScreen: "Click a sphere to see its picture, or press Next to go on",
+    closeVR: "Pull the trigger to close the picture",
+    closeScreen: "Press Next or Esc to close the picture",
     look: "Use the mouse to look around",
   };
   // The desktop focus overlays (js/focus-desktop.js, wall-focus / map-focus,
@@ -80,6 +86,15 @@
     }
     if (st.special === "film") {
       return { text: vr ? TEXT.filmVR : TEXT.filmScreen, special: true };
+    }
+    if (st.special === "teleport") {
+      return { text: vr ? TEXT.teleportVR : TEXT.teleportScreen, special: true };
+    }
+    if (st.special === "spheres") {
+      return { text: vr ? TEXT.spheresVR : TEXT.spheresScreen, special: true };
+    }
+    if (st.special === "close") {
+      return { text: vr ? TEXT.closeVR : TEXT.closeScreen, special: false };
     }
     return { text: vr ? TEXT.continueVR : isPhone ? "" : TEXT.continueScreen, special: false };
   }
@@ -118,7 +133,7 @@
     // A focus overlay opened or closed (by the tour, or by the visitor with
     // Esc / a click outside): the look-around hint follows.
     const mo = new MutationObserver(function () {
-      if (state && state.active) renderDom(state);
+      if (Tour.active) Tour.refresh();
     });
     OVERLAYS.forEach(function (id) {
       const o = document.getElementById(id);
