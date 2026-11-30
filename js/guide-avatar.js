@@ -87,7 +87,8 @@
 // `guide-avatar-spoke` with { line: "first" | "again" | "done" | "back" };
 // guide-arrows (bottom of this file)
 // waits on it — a set of arrows appears after one line and can be cleared by
-// another.
+// another. A line's START emits `guide-avatar-speaking` { line }: during the
+// guided tour (js/tour.js) the arrows appear on that instead.
 //
 // guide-avatar-spawn (below) places the entity in front of the rig once the
 // scene has loaded: `distance` metres along the rig's facing and `lateral`
@@ -740,6 +741,9 @@ AFRAME.registerComponent("guide-avatar", {
     const p = this.voiceEl.play();
     if (p && p.catch) p.catch(function () {});
     this.duckOthers(true);
+    // The line has STARTED (guide-avatar-spoke says when it has ended). Only
+    // the guided tour's arrows act on this: see guide-arrows.
+    this.el.emit("guide-avatar-speaking", { line: line }, false);
   },
 
   // A voice ducks the ambience under it, exactly as a spoken memory does: the
@@ -1045,6 +1049,16 @@ AFRAME.registerComponent("guide-arrows", {
       else if (line === this.data.until) this.dismiss();
     };
     if (this.data.from) this.data.from.addEventListener("guide-avatar-spoke", this.onSpoke);
+    // IN THE GUIDED TOUR (js/tour.js) they appear as soon as his line STARTS:
+    // the tour may move the visitor on before he has finished, and they are
+    // the visual answer to what he is saying. Outside a tour: as before, at
+    // the end of the line.
+    this.onSpeaking = (e) => {
+      if (!(window.Tour && window.Tour.active)) return;
+      const line = (e.detail && e.detail.line) || "first";
+      if (line === this.data.line) this.show();
+    };
+    if (this.data.from) this.data.from.addEventListener("guide-avatar-speaking", this.onSpeaking);
     // The booth's clicks bubble up from its hit box to the booth entity, which
     // is where zone-a-teleport listens to jump; listening here too keeps the
     // arrows out of the teleport's code.
@@ -1213,7 +1227,10 @@ AFRAME.registerComponent("guide-arrows", {
   },
 
   remove: function () {
-    if (this.data.from) this.data.from.removeEventListener("guide-avatar-spoke", this.onSpoke);
+    if (this.data.from) {
+      this.data.from.removeEventListener("guide-avatar-spoke", this.onSpoke);
+      this.data.from.removeEventListener("guide-avatar-speaking", this.onSpeaking);
+    }
     if (this.data.to) this.data.to.removeEventListener("click", this.onUsed);
     if (!this.built) return;
     this.el.object3D.remove(this.mesh);
