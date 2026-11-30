@@ -300,6 +300,55 @@
       #title-splash button:hover:not(:disabled) { background: #ffffff; color: #0a0a0a; }
       #title-splash button:disabled { opacity: 0.3; cursor: default; }
       #title-splash button[hidden] { display: none; }
+      /* The two ways in: large, each with one quiet line under its label. */
+      #title-splash .choices {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.9rem;
+        justify-content: center;
+      }
+      #title-splash .choices[hidden] { display: none; }
+      #title-splash button.choice {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.45em;
+        width: 17.5em;
+        max-width: 100%;
+        padding: 1.05em 1.4em 1.1em;
+        border-radius: 18px;
+      }
+      #title-splash button.choice .label {
+        font-size: 1.2rem;
+        font-weight: 600;
+      }
+      #title-splash button.choice .sub {
+        font-size: 0.82rem;
+        font-weight: 400;
+        line-height: 1.4;
+        letter-spacing: 0;
+        opacity: 0.8;
+      }
+      /* Where to see it: only where immersive VR is supported. */
+      #title-splash .where {
+        display: inline-flex;
+        margin: 0 0 1.1rem;
+        padding: 3px;
+        border: 1px solid rgba(244, 244, 244, 0.45);
+        border-radius: 999px;
+      }
+      #title-splash .where[hidden] { display: none; }
+      #title-splash .where button {
+        border: 0;
+        padding: 0.55em 1.3em;
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: #c9c9c9;
+      }
+      #title-splash .where button[aria-pressed="true"] {
+        background: #f4f4f4;
+        color: #0a0a0a;
+      }
       /* The "?" help button: bottom-left, once the visitor is in. Stacks
          BELOW the focus overlays (z-index 10) and is hidden while any of
          them is open. */
@@ -359,10 +408,24 @@
       <div id="splash-controls"></div>
       <div class="splash-buttons">
         <div class="loading-dot" aria-hidden="true"></div>
+        <!-- Where to see it: shown only where immersive VR is supported. -->
+        <div id="splash-where" class="where" role="group" aria-label="Where to see it" hidden>
+          <button type="button" data-vr="0" aria-pressed="true">On this screen</button>
+          <button type="button" data-vr="1" aria-pressed="false">In VR headset</button>
+        </div>
+        <div class="choices" id="splash-choices">
+          <button id="splash-tour" class="choice primary" type="button" disabled>
+            <span class="label">Guided tour</span>
+            <span class="sub">Recommended if you are new to VR or games. One button takes you through the exhibition.</span>
+          </button>
+          <button id="splash-free" class="choice" type="button" disabled>
+            <span class="label">Explore freely</span>
+            <span class="sub">Walk around on your own.</span>
+          </button>
+        </div>
         <div class="row">
-          <button id="splash-enter" class="primary" type="button" disabled>Enter exhibition</button>
-          <button id="splash-enter-vr" type="button" disabled hidden>Enter in VR</button>
           <button id="splash-back" class="primary" type="button" hidden>Back to exhibition</button>
+          <button id="splash-help-tour" type="button" hidden>Start guided tour</button>
         </div>
       </div>
       </div>
@@ -2124,11 +2187,16 @@
 
     <!-- Start-screen gate. While the scene loads the buttons are disabled
          and the dot pulses; on `loaded` the dot goes and the buttons wake.
-         "Enter exhibition" / "Enter in VR" (shown only where immersive-vr is
-         supported) unlock audio inside the click, fade the screen out, and
-         fire `exhibitionstart` on the scene ONCE (js/title.js waits for it).
-         The "?" button reopens the same screen as help: same controls, one
-         "Back to exhibition" button (or Esc), no second `exhibitionstart`.
+         Two ways in: "Guided tour" and "Explore freely". Where immersive-vr
+         is supported, a toggle above them chooses "On this screen" / "In VR
+         headset" (the headset by default in a standalone headset browser).
+         Either unlocks audio inside the click (and enters VR there, if
+         chosen), fades the screen out, and fires `exhibitionstart` on the
+         scene ONCE (js/title.js waits for it); the tour then starts
+         (js/tour.js), still inside the click.
+         The "?" button reopens the same screen as help: same controls,
+         "Back to exhibition" (or Esc), "Start guided tour" (hidden while one
+         runs), no second `exhibitionstart`.
          The controls text comes from ZoneTexts.controls (js/zone-texts.js),
          the same source as the in-scene sign. -->
     <script>
@@ -2137,15 +2205,22 @@
         var scene = document.querySelector("a-scene");
         if (!splash || !scene) return;
         var controls = document.getElementById("splash-controls");
-        var enterBtn = document.getElementById("splash-enter");
-        var vrBtn = document.getElementById("splash-enter-vr");
+        var tourBtn = document.getElementById("splash-tour");
+        var freeBtn = document.getElementById("splash-free");
+        var choices = document.getElementById("splash-choices");
+        var where = document.getElementById("splash-where");
+        var whereBtns = where.querySelectorAll("button");
         var backBtn = document.getElementById("splash-back");
+        var helpTourBtn = document.getElementById("splash-help-tour");
         var helpBtn = document.getElementById("help-button");
         var T = window.ZoneTexts.controls;
         var dev = AFRAME.utils.device;
         var started = false;
         var open = true;
         var hideTimer = 0;
+        var vrOK = false;
+        // In a standalone headset's own browser the headset is the likely wish.
+        var wantVR = dev.isMobileVR();
 
         // ---- controls block, by device ----
         function esc(t) {
@@ -2179,16 +2254,31 @@
         if (xr && xr.isSessionSupported) {
           xr.isSessionSupported("immersive-vr").then(function (ok) {
             if (!ok) return;
+            vrOK = true;
             renderControls(true);
-            vrBtn.hidden = started; // never offered in help mode
+            where.hidden = started; // never offered in help mode
           }).catch(function () {});
         }
 
         // ---- loading -> ready ----
+        // ---- on this screen / in the VR headset ----
+        function setWhere(vr) {
+          wantVR = vr;
+          whereBtns.forEach(function (b) {
+            b.setAttribute("aria-pressed", String((b.dataset.vr === "1") === vr));
+          });
+        }
+        setWhere(wantVR);
+        whereBtns.forEach(function (b) {
+          b.addEventListener("click", function () {
+            setWhere(b.dataset.vr === "1");
+          });
+        });
+
         function ready() {
           splash.classList.add("ready");
-          enterBtn.disabled = false;
-          vrBtn.disabled = false;
+          tourBtn.disabled = false;
+          freeBtn.disabled = false;
         }
         if (scene.hasLoaded) ready();
         else scene.addEventListener("loaded", ready, { once: true });
@@ -2206,9 +2296,10 @@
         function openHelp() {
           clearTimeout(hideTimer);
           open = true;
-          enterBtn.hidden = true;
-          vrBtn.hidden = true;
+          choices.hidden = true;
+          where.hidden = true;
           backBtn.hidden = false;
+          helpTourBtn.hidden = !!(window.Tour && window.Tour.active);
           splash.scrollTop = 0;
           splash.style.display = "";
           void splash.offsetWidth; // so removing the class fades it back in
@@ -2217,7 +2308,7 @@
           backBtn.focus();
         }
 
-        function start(vr) {
+        function start(vr, tour) {
           if (started) return;
           if (vr) {
             var p = scene.enterVR(); // inside the click: the gesture it needs
@@ -2228,14 +2319,25 @@
           close();
           scene.exhibitionStarted = true; // for anything that inits later
           scene.emit("exhibitionstart");
+          // Still inside the click: Tour.start unlocks the media it will
+          // play later, after its fades.
+          if (tour && window.Tour) window.Tour.start(0);
         }
-        enterBtn.addEventListener("click", function () {
-          enterBtn.blur();
-          start(false);
+        tourBtn.addEventListener("click", function () {
+          tourBtn.blur();
+          start(vrOK && wantVR, true);
         });
-        vrBtn.addEventListener("click", function () {
-          vrBtn.blur();
-          start(true);
+        freeBtn.addEventListener("click", function () {
+          freeBtn.blur();
+          start(vrOK && wantVR, false);
+        });
+        helpTourBtn.addEventListener("click", function () {
+          helpTourBtn.blur();
+          close();
+          if (window.Tour) window.Tour.start(0); // from the first stop
+        });
+        scene.addEventListener("tourstart", function () {
+          helpTourBtn.hidden = true;
         });
         backBtn.addEventListener("click", function () {
           backBtn.blur();

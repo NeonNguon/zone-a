@@ -58,6 +58,6 @@ window.ZoneTexts = {
     shared:
       "Start by talking to the guide beside the doorway. Yellow terminals take you to other spaces. You can sit on benches; move to stand up.",
     phone:
-      "This exhibition is made for a computer or a VR headset. On a phone you can look around but not walk.",
+      "On a phone, choose the guided tour. Exploring freely needs a computer or a VR headset.",
   },
 };
