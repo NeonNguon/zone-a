@@ -777,12 +777,12 @@ AFRAME.registerComponent("slab-contact-cue", {
 // their bubbled clicks (it lives on the wall entity, the tiles' DOM parent).
 //
 // Two presentations, forked on session type (like Zone A):
-//  - VR (in-world): on the shared focus stage (js/focus-stage.js). The ACTUAL
-//    tile mesh flies from its slot to the stage at the visitor's eye height
-//    and back — its home transform is captured and restored exactly (no
-//    drift). The stage dims the whole scene and the tile + its caption strip
-//    (title, year, paging hint) draw over everything, pinned so they follow
-//    the rig. Dismiss = select the tile again or the dimmed space.
+//  - VR (in-world): the Zone A focus view, on the shared focus stage
+//    (js/focus-stage.js). The scene dims and a panel opens at the visitor's
+//    eye height, drawn over everything and following the rig: the picture
+//    (the same full-size file the web overlay shows), title + year beneath,
+//    and a row of buttons "‹ previous · 12 / 100 · next ›" to page through
+//    the set. The grid tile never moves. Dismiss = the dimmed space.
 //  - WEB (desktop/mobile): Zone A's blurred-overlay aesthetic — a Helvetica
 //    HTML overlay (blur backdrop, title + year) whose picture FLIES in (FLIP)
 //    from the tile's on-screen position to centre, keeping the fly-in motion.
@@ -796,14 +796,14 @@ AFRAME.registerComponent("slab-contact-cue", {
 //               reference distance (scaled with the stage). Default 1.1.
 //   distance / dimRadius / dimOpacity — no longer read: the focus stage
 //               owns distance and dim (FocusStage.config).
-//   dur       — animation duration (ms).
+//   dur       — web fly-in duration (ms).
 //   nav       — enable stepping through the whole set from within the focus
 //               view (default true). Navigation order = the wall's current
 //               DISPLAY order (so it follows FEATURE 1's shuffle); wraps at both
 //               ends. Derived from the focused tile's `.clickable` siblings, so
 //               the triptych's own wall-focus cycles only its three images.
-//   navBtnOffset / navTextWidth — no longer read: the VR paging hint
-//               ("X previous · 12 / 100 · next A") is a row of the caption.
+//   navBtnOffset / navTextWidth — no longer read: VR paging is a row of
+//               buttons under the caption.
 // ----------------------------------------------------------------
 AFRAME.registerComponent("wall-focus", {
   schema: {
@@ -822,12 +822,8 @@ AFRAME.registerComponent("wall-focus", {
     this.focused = null; // the tile element currently focused
     this.mode = null; // 'vr' (in-world) | 'web' (HTML overlay)
     this.busy = false; // a web fly transition is running
-    this.home = null; // captured LOCAL transform { pos, quat, scale } (VR)
     this.stage = null; // the open FocusStage (VR)
-    this.flyer = null; // the stage's tween carrying the tile (VR)
-    this.vrUI = null; // backing + caption under the stage anchor (VR)
-    this.tileTopRestore = null; // undo for the tile's on-top drawing (VR)
-    this.closingVR = false; // flying home
+    this.vrUI = null; // the VR panel's parts (picture, caption, buttons)
 
     // FEATURE 2 nav state. navTiles = the focusable `.clickable` siblings in DOM
     // (display) order; navIndex = which one is currently shown. originTile and
@@ -836,7 +832,6 @@ AFRAME.registerComponent("wall-focus", {
     this.navTiles = null;
     this.navIndex = -1;
     this.originTile = null;
-    this.vrOriginSrc = null; // flown tile's home texture URL (VR restore)
 
     // Web (desktop/mobile) focus reuses Zone A's blurred-overlay aesthetic:
     // a Helvetica HTML overlay whose image FLIES in from the tile's screen
@@ -896,18 +891,6 @@ AFRAME.registerComponent("wall-focus", {
     };
     if (this.webPrevBtn) this.webPrevBtn.addEventListener("click", this.onWebPrev);
     if (this.webNextBtn) this.webNextBtn.addEventListener("click", this.onWebNext);
-
-    // Quest convenience bindings (the on-screen VR arrows are the primary,
-    // discoverable control): left controller X = prev, right controller A = next
-    // (B is taken by env-cycle). Bound only while a VR focus is open.
-    this.leftHand = document.getElementById("leftHand");
-    this.rightHand = document.getElementById("rightHand");
-    this.onCtrlPrev = () => {
-      if (this.focused && this.mode === "vr") this.prev();
-    };
-    this.onCtrlNext = () => {
-      if (this.focused && this.mode === "vr") this.next();
-    };
   },
 
   // ================= FEATURE 2: step through the set in-focus =================
@@ -980,22 +963,20 @@ AFRAME.registerComponent("wall-focus", {
   },
 
   // ================= VR (in-world) path =================
-  // On the shared focus stage (js/focus-stage.js): the ACTUAL tile flies from
-  // its slot to the stage — `height` m tall at the stage's 1.8 m reference
-  // distance (scaled with it), centred at the visitor's real eye height —
-  // drawn over everything and pinned there, so it follows stick walking and
-  // turning. One dark backing behind it, and directly beneath it one caption
-  // strip: title, year and, with paging on, "X previous · 12 / 100 · next A".
-  // The stage dims the whole scene; the lasers reach only the tile, the panel
-  // and the dim. Dismiss = select the tile again or the dimmed space: it
-  // flies back to its exact home transform (no drift).
+  // The Zone A focus view, on the shared focus stage (js/focus-stage.js):
+  // the whole scene dims and a panel opens in front of the visitor at their
+  // real eye height, drawn over everything and following the rig. It holds
+  // the picture (a fresh a-image of the same full-size file the web overlay
+  // shows, `height` m tall at the 1.8 m reference), and directly beneath it
+  // the title, the year, and — with paging on — one row of buttons:
+  // "‹ previous", the count, "next ›" (the same pill buttons as Zone A's
+  // "reveal memory"). The grid tile itself never moves. Dismiss = point at
+  // the dimmed space and pull the trigger.
   focusVR: function (tile) {
     const FS = window.FocusStage;
     const stage = FS.open({
-      onDimClick: () => {
-        if (!this.vrBusy()) this.dismissVR();
-      },
-      onClose: () => this.dismissVR(true), // exit-vr: snap home at once
+      onDimClick: () => this.dismissVR(),
+      onClose: () => this.dismissVR(), // exit-vr / another view opening
     });
     if (!stage) {
       // Not in a VR session after all: undo the click's bookkeeping.
@@ -1007,99 +988,118 @@ AFRAME.registerComponent("wall-focus", {
       return;
     }
     this.stage = stage;
-    const obj = tile.object3D;
+    const s = stage.scale;
+    const ui = FS.ui;
 
-    // Capture the exact home LOCAL transform to restore on dismiss (no drift).
-    this.home = {
-      pos: obj.position.clone(),
-      quat: obj.quaternion.clone(),
-      scale: obj.scale.clone(),
-    };
-    // Paging swaps the texture on this same mesh; dismiss restores this one.
-    this.vrOriginSrc = tile.getAttribute("src");
-
-    const hAttr = parseFloat(tile.getAttribute("height")) || 0.7;
+    const hAttr = parseFloat(tile.getAttribute("height")) || 0.72;
     const wAttr = parseFloat(tile.getAttribute("width")) || hAttr * 1.5;
     const picH = this.data.height; // at the reference distance
     const picW = (picH * wAttr) / hAttr;
-    const s = stage.scale;
+    const panelW = Math.max(picW, 1.1) + 0.16;
+    const restores = [];
+    const disposables = [];
 
-    // Panel UI under the anchor, laid out at the reference distance.
     const root = document.createElement("a-entity");
     root.setAttribute("scale", `${s} ${s} ${s}`);
-    const hasNav = !!(this.data.nav && this.navTiles && this.navTiles.length > 1);
-    const panelW = Math.max(picW, 1.1) + 0.16;
-    const cap = FS.ui.caption(panelW, {
+
+    // The picture, centred at eye height. A laser no-op (only the dim closes).
+    const img = document.createElement("a-image");
+    img.setAttribute("src", this.vrSrc(tile));
+    img.setAttribute("width", picW);
+    img.setAttribute("height", picH);
+    img.setAttribute("class", FS.CLICK_CLASS);
+    root.appendChild(img);
+
+    // Title + year directly beneath.
+    const cap = ui.caption(panelW, {
       title: tile.getAttribute("data-title") || "",
       year: "2026",
-      hint: hasNav ? this.navHint() : undefined,
     });
     const capTop = -picH / 2 - 0.02;
     cap.el.setAttribute("position", `0 ${capTop - cap.height / 2} 0`);
-    const top = picH / 2 + 0.08;
-    const bottom = capTop - cap.height - 0.08;
-    const back = FS.ui.backing(panelW, top, bottom);
-    root.appendChild(back);
-    root.appendChild(FS.ui.catcher(panelW, top, bottom)); // panel = laser no-op
     root.appendChild(cap.el);
-    stage.anchor.appendChild(root);
-    this.vrUI = {
-      cap: cap,
-      restores: [FS.onTop(back, FS.ORDER.backing), FS.onTop(cap.el, FS.ORDER.text)],
-    };
+    disposables.push(cap);
+    let bottom = capTop - cap.height;
 
-    // The tile itself: reachable by the laser while focused (select it again
-    // to dismiss), drawn on top, flown in and held at the anchor.
-    tile.classList.add(FS.CLICK_CLASS);
-    this.tileTopRestore = FS.onTop(tile, FS.ORDER.image);
-    this.flyer = stage.fly(obj, {
-      worldScale: (picH * s) / hAttr,
-      dur: this.data.dur,
-    });
-
-    // Quest convenience: X (prev) / A (next) while this VR focus is open.
+    // Paging row: ‹ previous · count · next ›.
+    let count = null;
+    const hasNav = !!(this.data.nav && this.navTiles && this.navTiles.length > 1);
     if (hasNav) {
-      if (this.leftHand) this.leftHand.addEventListener("xbuttondown", this.onCtrlPrev);
-      if (this.rightHand) this.rightHand.addEventListener("abuttondown", this.onCtrlNext);
+      const BTN_W = 0.5;
+      const BTN_H = 0.09;
+      const rowY = bottom - 0.015 - BTN_H / 2;
+      const prev = ui.button(BTN_W, BTN_H, "‹  previous", () => this.prev());
+      const next = ui.button(BTN_W, BTN_H, "next  ›", () => this.next());
+      count = ui.label(0.32, BTN_H, this.navCount());
+      prev.el.setAttribute("position", `${-(0.16 + 0.02 + BTN_W / 2)} ${rowY} 0.02`);
+      count.el.setAttribute("position", `0 ${rowY} 0.02`);
+      next.el.setAttribute("position", `${0.16 + 0.02 + BTN_W / 2} ${rowY} 0.02`);
+      [prev, count, next].forEach((b) => {
+        root.appendChild(b.el);
+        disposables.push(b);
+      });
+      restores.push(
+        FS.onTop(prev.el, FS.ORDER.control),
+        FS.onTop(next.el, FS.ORDER.control),
+        FS.onTop(count.el, FS.ORDER.text)
+      );
+      bottom = rowY - BTN_H / 2;
     }
 
+    // One dark backing behind everything (0.08 m margin) + the laser no-op
+    // plane behind it, so pointing at the panel never closes it.
+    const top = picH / 2 + 0.08;
+    bottom -= 0.08;
+    const back = ui.backing(panelW, top, bottom);
+    root.appendChild(back);
+    root.appendChild(ui.catcher(panelW, top, bottom));
+
+    stage.anchor.appendChild(root);
+    restores.push(
+      FS.onTop(back, FS.ORDER.backing),
+      FS.onTop(img, FS.ORDER.image),
+      FS.onTop(cap.el, FS.ORDER.text)
+    );
+    this.vrUI = { img: img, cap: cap, count: count, restores: restores, disposables: disposables };
+
     this.focused = tile;
+    this.preloadNeighbours();
     FS.refreshSoon();
   },
 
-  // True while the tile is flying in or back (clicks wait for it).
+  // The picture file the VR view shows: the same full-size file as the web
+  // overlay (dataset.fullsrc for the triptych, else web4map/), falling back
+  // to the tile's own texture.
+  vrSrc: function (tile) {
+    return this.tileWebSrc(tile) || tile.getAttribute("src");
+  },
+
+  // Nothing animates in the VR view any more; kept for the shared guards.
   vrBusy: function () {
-    return !!(this.closingVR || (this.flyer && this.flyer.moving));
+    return false;
   },
 
-  // The paging hint row: which controller button goes which way, and where
-  // in the set we are.
-  navHint: function () {
+  navCount: function () {
     const n = this.navTiles ? this.navTiles.length : 0;
-    return `X  previous   ·   ${this.navIndex + 1} / ${n}   ·   next  A`;
+    return `${this.navIndex + 1} / ${n}`;
   },
 
-  // Swap the flown tile's texture + caption to `target` IN PLACE (no re-fly).
+  // Swap the picture + caption + count to `target` IN PLACE.
   showVR: function (target) {
-    const tile = this.focused;
-    if (!tile) return;
-    tile.setAttribute("src", target.getAttribute("src"));
-    if (this.vrUI) {
-      this.vrUI.cap.set({
-        title: target.getAttribute("data-title") || "",
-        hint: this.navHint(),
-      });
-    }
-    this.preloadNeighbours(); // warm the next/prev textures to hide the load pop
+    if (!this.vrUI) return;
+    this.vrUI.img.setAttribute("src", this.vrSrc(target));
+    this.vrUI.cap.set({ title: target.getAttribute("data-title") || "" });
+    if (this.vrUI.count) this.vrUI.count.set(this.navCount());
+    this.preloadNeighbours(); // warm the next/prev pictures to hide the load pop
   },
 
-  // Best-effort decode of the neighbouring tiles' textures so a step doesn't pop.
+  // Best-effort decode of the neighbouring pictures so a step doesn't pop.
   preloadNeighbours: function () {
     if (!this.navTiles || this.navTiles.length < 2) return;
     const n = this.navTiles.length;
     [this.navIndex + 1, this.navIndex - 1].forEach((k) => {
       const t = this.navTiles[((k % n) + n) % n];
-      const src = t && t.getAttribute("src");
+      const src = t && this.vrSrc(t);
       if (src) {
         const im = new Image();
         im.src = src;
@@ -1107,68 +1107,33 @@ AFRAME.registerComponent("wall-focus", {
     });
   },
 
-  // Close the stage and fly the tile home (immediate = snap home at once:
-  // exit-vr, or another stage opening).
-  dismissVR: function (immediate) {
+  dismissVR: function () {
     const tile = this.focused;
-    if (!tile || this.closingVR) return;
-    this.closingVR = true;
-    const obj = tile.object3D;
-    const home = this.home;
-    const FS = window.FocusStage;
-
-    // Restore the flown tile's HOME texture before it flies back, so paging
-    // never leaves a wrong image on the grid slot.
-    if (this.vrOriginSrc != null) tile.setAttribute("src", this.vrOriginSrc);
-    tile.classList.remove(FS.CLICK_CLASS);
-
-    // Un-dim immediately; the tile flies back into the lit grid (still drawn
-    // on top until it lands, so nothing cuts it on the way).
+    if (!tile) return;
     this.teardownStageVR();
     if (this.cameraEl) {
       this.cameraEl.setAttribute("look-controls", "enabled", true);
     }
-
-    const finish = () => {
-      // Snap to the captured home exactly (kills any interpolation residue).
-      obj.position.copy(home.pos);
-      obj.quaternion.copy(home.quat);
-      obj.scale.copy(home.scale);
-      if (this.tileTopRestore) this.tileTopRestore();
-      this.tileTopRestore = null;
-      this.flyer = null;
-      delete tile.dataset.focused; // hover may own the tile's scale again
-      this.focused = null;
-      this.mode = null;
-      this.home = null;
-      this.navTiles = null;
-      this.navIndex = -1;
-      this.originTile = null;
-      this.vrOriginSrc = null;
-      this.closingVR = false;
-      FS.refreshSoon();
-    };
-    if (immediate || !this.flyer) {
-      if (this.flyer) this.flyer.stop();
-      finish();
-    } else {
-      this.flyer.back(home, this.data.dur, finish);
-    }
+    delete tile.dataset.focused; // hover may own the tile's scale again
+    this.focused = null;
+    this.mode = null;
+    this.navTiles = null;
+    this.navIndex = -1;
+    this.originTile = null;
+    window.FocusStage.refreshSoon();
   },
 
-  // Remove the panel UI, the controller bindings and the stage itself.
+  // Remove the panel and close the stage (dim, anchor, lasers).
   teardownStageVR: function () {
     if (this.vrUI) {
       this.vrUI.restores.reverse().forEach((r) => r());
-      this.vrUI.cap.dispose();
+      this.vrUI.disposables.forEach((d) => d.dispose());
       this.vrUI = null;
     }
-    if (this.leftHand) this.leftHand.removeEventListener("xbuttondown", this.onCtrlPrev);
-    if (this.rightHand) this.rightHand.removeEventListener("abuttondown", this.onCtrlNext);
     if (this.stage) {
       const st = this.stage;
       this.stage = null;
-      st.close(); // removes the anchor (and the panel UI with it) + the dim
+      st.close(); // removes the anchor (and the panel with it) + the dim
     }
   },
 
@@ -1362,16 +1327,6 @@ AFRAME.registerComponent("wall-focus", {
     }
     if (this.webPrevBtn) this.webPrevBtn.removeEventListener("click", this.onWebPrev);
     if (this.webNextBtn) this.webNextBtn.removeEventListener("click", this.onWebNext);
-    if (this.leftHand) this.leftHand.removeEventListener("xbuttondown", this.onCtrlPrev);
-    if (this.rightHand) this.rightHand.removeEventListener("abuttondown", this.onCtrlNext);
-    // If focused mid-teardown, restore state so the grid/overlay aren't broken.
-    if (this.mode === "vr" && this.focused && this.home) {
-      const obj = this.focused.object3D;
-      if (this.vrOriginSrc != null) this.focused.setAttribute("src", this.vrOriginSrc);
-      obj.position.copy(this.home.pos);
-      obj.quaternion.copy(this.home.quat);
-      obj.scale.copy(this.home.scale);
-    }
     if (this.focused) delete this.focused.dataset.focused;
     if (this.overlay) this.overlay.classList.remove("visible", "nav-on");
     if (this.imgEl) {
@@ -1380,22 +1335,13 @@ AFRAME.registerComponent("wall-focus", {
       this.imgEl.style.opacity = "1";
     }
     this.teardownStageVR();
-    if (this.flyer) this.flyer.stop();
-    this.flyer = null;
-    if (this.tileTopRestore) this.tileTopRestore();
-    this.tileTopRestore = null;
-    if (this.focused) this.focused.classList.remove(window.FocusStage.CLICK_CLASS);
-    this.closingVR = false;
     if (this.cameraEl) this.cameraEl.setAttribute("look-controls", "enabled", true);
     this.focused = null;
     this.mode = null;
     this.busy = false;
-    this.home = null;
-    this.anim = null;
     this.navTiles = null;
     this.navIndex = -1;
     this.originTile = null;
-    this.vrOriginSrc = null;
     this.webOriginSrc = null;
     this.webOriginTitle = null;
   },

@@ -52,7 +52,7 @@
 //     uniform world scale, keeps it pinned there (it follows the rig), and
 //     flyer.back(home, dur?, onDone?) returns it to a captured LOCAL
 //     transform { pos, quat, scale }. flyer.stop(); flyer.moving.
-//   FocusStage.ui     canvasPlane / caption / backing / catcher / wrap /
+//   FocusStage.ui     canvasPlane / caption / button / label / backing / catcher / wrap /
 //                     fitFont / roundRect + PX, FONT, TITLE_PX, SMALL_PX:
 //                     the shared look (canvas text, ~5 cm titles at 1.8 m).
 //   FocusStage.refreshSoon()  nudge the laser target lists after a change.
@@ -366,10 +366,20 @@
   //   flyer.back(home, dur?, onDone?) flies it to `home` (a captured LOCAL
   //   transform { pos, quat, scale }) and stops. flyer.stop() stops at once.
   //   flyer.moving: true while flying in or back.
-  // The tween runs on A-Frame's tick (window rAF does not fire in a WebXR
-  // session on the Quest).
+  // The tween runs on the focus-stage system's tick (window rAF does not
+  // fire in a WebXR session on the Quest).
   const flyers = new Set();
-  let flyBehavior = null;
+  // A-Frame ticks systems every frame (in and out of a WebXR session).
+  // scene.addBehavior() would NOT do: it only ticks behaviours whose `name`
+  // is a registered component.
+  AFRAME.registerSystem("focus-stage", {
+    tick: function (t, dt) {
+      if (!flyers.size) return;
+      flyers.forEach(function (f) {
+        f.step(dt / 1000);
+      });
+    },
+  });
   const _mA = new THREE.Matrix4();
   const _mP = new THREE.Matrix4();
   const _mO = new THREE.Matrix4();
@@ -392,20 +402,6 @@
       _mA.premultiply(_mP);
     }
     _mA.decompose(outP, outQ, outS);
-  }
-
-  function ensureFlyBehavior() {
-    if (flyBehavior) return;
-    const scene = sceneEl();
-    flyBehavior = {
-      el: scene,
-      tick: function (t, dt) {
-        flyers.forEach(function (f) {
-          f.step(dt / 1000);
-        });
-      },
-    };
-    scene.addBehavior(flyBehavior);
   }
 
   function makeFlyer(stage, obj, opts) {
@@ -479,7 +475,6 @@
         flyers.delete(f);
       },
     };
-    ensureFlyBehavior();
     flyers.add(f);
     return f;
   }
@@ -604,6 +599,71 @@
     return p;
   }
 
+  // A pill button (the Zone A "reveal memory" look): dark, rounded, label
+  // centred at ~3.5 cm capitals; lights up (yellow outline) while a laser is
+  // on it. wM x hM metres. Returns the canvasPlane plus setLabel(t) and
+  // setEnabled(on) (disabled = dimmed, still a laser no-op so a click on it
+  // never falls through to the dim).
+  function button(wM, hM, label, onClick) {
+    let text = label;
+    let hover = 0;
+    let enabled = true;
+    function draw(ctx, w, h) {
+      const lit = hover && enabled;
+      roundRect(ctx, 4, 4, w - 8, h - 8, h / 2 - 4);
+      ctx.fillStyle = lit ? "#4a4a4a" : "#2a2a2a";
+      ctx.fill();
+      ctx.strokeStyle = lit ? "#ffc400" : "#5a5a5a";
+      ctx.lineWidth = lit ? 7 : 3;
+      ctx.stroke();
+      ctx.fillStyle = enabled ? (lit ? "#ffffff" : "#eaeaea") : "#6a6a6a";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      fitFont(ctx, text, SMALL_PX, 500, w - 40);
+      ctx.fillText(text, w / 2, h / 2 + 2);
+    }
+    const p = canvasPlane(wM, hM, draw);
+    p.el.setAttribute("class", CLICK_CLASS);
+    p.el.addEventListener("click", function () {
+      if (enabled) onClick();
+    });
+    p.el.addEventListener("mouseenter", function () {
+      hover++;
+      p.redraw(draw);
+    });
+    p.el.addEventListener("mouseleave", function () {
+      hover = Math.max(0, hover - 1);
+      p.redraw(draw);
+    });
+    p.setLabel = function (t) {
+      text = t;
+      p.redraw(draw);
+    };
+    p.setEnabled = function (on) {
+      enabled = !!on;
+      p.redraw(draw);
+    };
+    return p;
+  }
+
+  // A one-line centred text label (not clickable), e.g. "44 / 100".
+  function label(wM, hM, text, px, color) {
+    let cur = text;
+    function draw(ctx, w, h) {
+      ctx.fillStyle = color || "#b9b9b9";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      fitFont(ctx, cur, px || SMALL_PX, 400, w - 20);
+      ctx.fillText(cur, w / 2, h / 2 + 2);
+    }
+    const p = canvasPlane(wM, hM, draw);
+    p.set = function (t) {
+      cur = t;
+      p.redraw(draw);
+    };
+    return p;
+  }
+
   // A plain dark backing panel (looks only) and an invisible laser no-op
   // plane 0.1 m behind, both spanning x +-w/2 and y bottom..top.
   function backing(w, top, bottom) {
@@ -660,6 +720,8 @@
       wrap: wrap,
       canvasPlane: canvasPlane,
       caption: caption,
+      button: button,
+      label: label,
       backing: backing,
       catcher: catcher,
     },

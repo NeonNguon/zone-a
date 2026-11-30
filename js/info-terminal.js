@@ -10,22 +10,17 @@
 //    pale backdrop + Helvetica grammar as the other web focus modes, body
 //    scrolling NATIVELY (wheel/trackpad/native scrollbar); backdrop click
 //    or Esc dismisses.
-//    VR (in-scene) — the capture-and-restore panel below, on the shared
-//    focus stage (js/focus-stage.js): it springs from the terminal's head
-//    to the stage at the visitor's real eye height, drawn over everything
-//    and pinned there (it follows the rig), the stage dims the whole scene,
-//    and dismissing flies it back to the terminal.
+//    VR (in-scene) — the Zone A focus view on the shared focus stage
+//    (js/focus-stage.js): the scene dims and one dark card opens at the
+//    visitor's eye height, drawn over everything and following the rig,
+//    with the title and the body in big type, split into pages.
 //  - One panel at a time (focused guard; the dim occludes the other
 //    terminals); clicking the dim = click-outside-to-close, matching the
 //    lightbox behaviour, plus a drawn close button and Esc on desktop.
-//  - The panel is a 1024×1280 canvas: dark ground, light text, title top,
-//    body word-wrapped below. If the text overflows, a scrollbar track +
-//    proportional thumb draw on the right edge and two arrow buttons (with
-//    enlarged hit planes) appear; scrolling also answers the mouse wheel
-//    (desktop) and controller thumbstick Y (Quest), clamped at both ends.
-//    The canvas redraws only when the offset changes, at most once per
-//    frame; the tick registers only while the panel is open — zero cost
-//    idle or closed.
+//  - The VR card: title + accent rule, then the body at bodyFontSize,
+//    paginated to fit; a row of the Zone A pill buttons under the card
+//    ("‹ previous page · 1 / 3 · next page ›"), × top-right to close. The
+//    page is kept across opens so a reader can resume.
 //
 // The screen is ONE runtime canvas (no image assets, same approach as the
 // contact-cue and terrazzo textures), drawn once at init — static, zero
@@ -50,25 +45,23 @@ AFRAME.registerComponent("info-terminal", {
     tilt: { type: "number", default: -12 },
     hitScale: { type: "number", default: 2.2 },
     // focus panel
-    panelWidth: { type: "number", default: 1.35 }, // m; height = ×1.25 (canvas aspect)
+    panelWidth: { type: "number", default: 1.35 }, // no longer read (VR card is CARD_W)
     panelDistance: { type: "number", default: 1.9 }, // no longer read (FocusStage)
-    bodyFontSize: { type: "number", default: 31 }, // canvas px (legibility knob)
-    scrollSpeed: { type: "number", default: 700 }, // canvas px/s at full stick
+    bodyFontSize: { type: "number", default: 44 }, // VR body text, px at 1000 px/m (~3 cm capitals)
+    scrollSpeed: { type: "number", default: 700 }, // no longer read (VR pages, no scrolling)
     dimRadius: { type: "number", default: 4 }, // no longer read (FocusStage)
     dimOpacity: { type: "number", default: 0.6 }, // no longer read (FocusStage)
-    dur: { type: "number", default: 400 }, // fly in/out, ms
+    dur: { type: "number", default: 400 }, // no longer read
   },
 
   FONT: '"Helvetica Neue", Helvetica, Arial, sans-serif',
 
   init: function () {
-    this.focused = false; // a panel is open
+    this.focused = false; // the VR card is open
     this.stage = null; // the open FocusStage (VR)
-    this.flyer = null; // the stage's tween carrying the panel
-    this.closing = false; // flying home
-    this.panelTopRestore = null; // undo for the panel's on-top drawing
-    this.panelEl = null; // built lazily on first open, then reused
-    this.stickY = 0;
+    this.vr = null; // the VR card's parts while open
+    this.pages = null; // body lines per card page (computed on first open)
+    this.page = 0; // current page; kept across opens so a reader can resume
 
     // Resolve content: explicit props win, else the ZoneTexts entry.
     const entry = (window.ZoneTexts && window.ZoneTexts[this.data.key]) || {};
@@ -202,313 +195,182 @@ AFRAME.registerComponent("info-terminal", {
     return lines;
   },
 
-  // ================= focus panel =================
-  // Canvas layout constants (1024×1280; larger knobs are schema props).
-  PANEL_W: 1024,
-  PANEL_H: 1280,
-  MARGIN: 64,
-  BAR_X: 980, // scrollbar/button column centre (canvas px)
+  // ================= VR focus (the Zone A focus view) =================
+  // On the shared focus stage (js/focus-stage.js): the scene dims and one
+  // dark card opens at the visitor's real eye height, drawn over everything
+  // and following the rig. Laid out in metres at the stage's 1.8 m reference
+  // distance (scaled with it): the card is CARD_W wide and at most CARD_H
+  // tall, centred at eye height — the title (~5 cm capitals) with its accent
+  // rule, then the body in big type (bodyFontSize px at 1000 px/m), split
+  // into PAGES rather than scrolled. Under the card, one row of the Zone A
+  // pill buttons: "‹ previous page", "1 / 3", "next page ›". The × top-right
+  // or the dimmed space closes it.
+  CARD_W: 1.4,
+  CARD_H: 1.5,
+  CARD_PAD: 0.08,
 
   openPanel: function () {
-    if (this.focused || this.closing) return; // one at a time; no re-trigger
+    if (this.focused) return; // one at a time
     const FS = window.FocusStage;
     const stage = FS.open({
       onDimClick: () => this.closePanel(),
-      onClose: () => this.closePanel(true), // exit-vr: put it away at once
+      onClose: () => this.closePanel(), // exit-vr / another view opening
     });
     if (!stage) return; // not in a VR session
     this.stage = stage;
     this.focused = true;
-    if (!this.panelEl) this.buildPanel();
+    const ui = FS.ui;
+    const s = stage.scale;
+    const W = this.CARD_W;
+    const H = this.CARD_H;
+    if (!this.pages) this.paginate();
+    this.page = Math.min(this.page || 0, this.pages.length - 1);
 
-    // Layout is (re)computed lazily once; scroll position persists across
-    // opens so a reader can resume.
-    this.scrollDirty = true;
-    this.stickY = 0;
+    const restores = [];
+    const disposables = [];
+    const root = document.createElement("a-entity");
+    root.setAttribute("scale", `${s} ${s} ${s}`);
 
-    // Capture-and-restore: spawn AT the terminal's head (screen-sized) and
-    // fly to the stage; dismissing flies it back to this exact home. The
-    // panel is scene-rooted, so its local transform IS its world transform.
-    const headPos = this.rig.head.object3D.getWorldPosition(new THREE.Vector3());
-    const headQuat = this.rig.head.object3D.getWorldQuaternion(new THREE.Quaternion());
-    const startScale = this.data.screenWidth / this.data.panelWidth;
-    this.home = {
-      pos: headPos,
-      quat: headQuat,
-      scale: new THREE.Vector3(startScale, startScale, startScale),
-    };
+    // The text, one canvas the size of the card (transparent: the backing
+    // underneath gives the card its colour).
+    const text = ui.canvasPlane(W, H, (ctx, w, h) => this.drawPage(ctx, w, h));
+    root.appendChild(text.el);
+    disposables.push(text);
+    restores.push(FS.onTop(text.el, FS.ORDER.text));
 
-    const obj = this.panelEl.object3D;
-    obj.position.copy(this.home.pos);
-    obj.quaternion.copy(this.home.quat);
-    obj.scale.copy(this.home.scale);
-    this.panelEl.object3D.visible = true;
-    this.panelEl.setAttribute("visible", true);
+    // × close, top-right.
+    const CLOSE = 0.12;
+    const close = ui.button(CLOSE, CLOSE, "×", () => this.closePanel());
+    close.el.setAttribute(
+      "position",
+      `${W / 2 - 0.05 - CLOSE / 2} ${H / 2 - 0.05 - CLOSE / 2} 0.02`
+    );
+    root.appendChild(close.el);
+    disposables.push(close);
+    restores.push(FS.onTop(close.el, FS.ORDER.control));
 
-    // Laser-reachable only while open (a hidden panel must never catch a ray
-    // during another focus view), drawn over everything.
-    this.setPanelClickable(true);
-    this.panelTopRestore = FS.onTop(this.panelEl, FS.ORDER.backing);
+    // Paging row under the card (only when there is more than one page).
+    let bottom = -H / 2;
+    let prev = null;
+    let next = null;
+    let count = null;
+    if (this.pages.length > 1) {
+      const BTN_W = 0.5;
+      const BTN_H = 0.09;
+      const rowY = bottom - 0.02 - BTN_H / 2;
+      prev = ui.button(BTN_W, BTN_H, "‹  previous page", () => this.turnPage(-1));
+      next = ui.button(BTN_W, BTN_H, "next page  ›", () => this.turnPage(1));
+      count = ui.label(0.32, BTN_H, "");
+      prev.el.setAttribute("position", `${-(0.16 + 0.02 + BTN_W / 2)} ${rowY} 0.02`);
+      count.el.setAttribute("position", `0 ${rowY} 0.02`);
+      next.el.setAttribute("position", `${0.16 + 0.02 + BTN_W / 2} ${rowY} 0.02`);
+      [prev, count, next].forEach((b) => {
+        root.appendChild(b.el);
+        disposables.push(b);
+      });
+      restores.push(
+        FS.onTop(prev.el, FS.ORDER.control),
+        FS.onTop(next.el, FS.ORDER.control),
+        FS.onTop(count.el, FS.ORDER.text)
+      );
+      bottom = rowY - BTN_H / 2 - this.CARD_PAD;
+    }
 
-    this.attachInputs();
-    this.flyer = stage.fly(obj, { worldScale: stage.scale, dur: this.data.dur });
-    this.el.sceneEl.addBehavior(this); // tick (scrolling) runs only while open
+    // One dark backing behind card + row, and the laser no-op plane behind
+    // it, so pointing anywhere on the panel never closes it.
+    const back = ui.backing(W, H / 2, bottom);
+    root.appendChild(back);
+    root.appendChild(ui.catcher(W, H / 2, bottom));
+    restores.push(FS.onTop(back, FS.ORDER.backing));
+
+    stage.anchor.appendChild(root);
+    this.vr = { text: text, prev: prev, next: next, count: count, restores: restores, disposables: disposables };
+    this.updatePaging();
     FS.refreshSoon();
   },
 
-  closePanel: function (immediate) {
-    if (!this.focused || this.closing) return;
-    this.closing = true;
-    this.detachInputs();
-    this.setPanelClickable(false);
+  closePanel: function () {
+    if (!this.focused) return;
+    this.focused = false;
+    if (this.vr) {
+      this.vr.restores.reverse().forEach((r) => r());
+      this.vr.disposables.forEach((d) => d.dispose());
+      this.vr = null;
+    }
     if (this.stage) {
       const st = this.stage;
       this.stage = null;
-      st.close(); // un-dim immediately; the panel flies home
+      st.close(); // removes the card with the anchor, un-dims, frees the lasers
     }
-    const finish = () => {
-      this.panelEl.setAttribute("visible", false);
-      this.panelEl.object3D.visible = false;
-      if (this.panelTopRestore) this.panelTopRestore();
-      this.panelTopRestore = null;
-      this.flyer = null;
-      this.focused = false;
-      this.closing = false;
-      window.FocusStage.refreshSoon();
-    };
-    if (immediate || !this.flyer) {
-      if (this.flyer) this.flyer.stop();
-      finish();
-    } else {
-      this.flyer.back(this.home, this.data.dur, finish);
-    }
+    window.FocusStage.refreshSoon();
   },
 
-  // The panel body (a no-op, so pointing at the text never falls through to
-  // the dim) and its button hit planes carry the stage's laser class.
-  setPanelClickable: function (on) {
-    const cls = window.FocusStage.CLICK_CLASS;
-    [this.panelEl].concat(this.hitPlanes || []).forEach((el) => {
-      if (!el) return;
-      if (on) el.classList.add(cls);
-      else el.classList.remove(cls);
-    });
-  },
-
-  // --- panel construction (once, lazily; reused across opens) -------------
-  buildPanel: function () {
-    const d = this.data;
-    const W = this.PANEL_W, H = this.PANEL_H;
-    this.canvas2 = document.createElement("canvas");
-    this.canvas2.width = W;
-    this.canvas2.height = H;
-    this.layoutPanelText();
-    this.scrollOffset = 0;
-
-    const panelH = d.panelWidth * (H / W);
-    this.panelTex = new THREE.CanvasTexture(this.canvas2);
-    this.panelTex.colorSpace = THREE.SRGBColorSpace;
-    this.panelGeo = new THREE.PlaneGeometry(d.panelWidth, panelH);
-    this.panelMat = new THREE.MeshBasicMaterial({ map: this.panelTex });
-
-    const panel = document.createElement("a-entity");
-    panel.setAttribute("visible", false);
-    // Laser class is added on open, removed on close (setPanelClickable).
-    panel.addEventListener(
-      "loaded",
-      () => panel.setObject3D("panel", new THREE.Mesh(this.panelGeo, this.panelMat)),
-      { once: true }
+  // Split title + body into card pages once (the text never changes).
+  // Each page holds as many whole body lines as fit under the title.
+  paginate: function () {
+    const ui = window.FocusStage.ui;
+    const PX = ui.PX;
+    const ctx = document.createElement("canvas").getContext("2d");
+    const textW = (this.CARD_W - 2 * this.CARD_PAD) * PX;
+    // The title leaves room for the × in the top-right corner.
+    ctx.font = "600 " + ui.TITLE_PX + "px " + ui.FONT;
+    this.titleLines = ui.wrap(ctx, this.title, textW - 0.16 * PX).slice(0, 2);
+    this.titleLH = Math.round(ui.TITLE_PX * 1.2);
+    const bodyPx = this.data.bodyFontSize;
+    this.bodyLH = Math.round(bodyPx * 1.45);
+    this.bodyTop =
+      this.CARD_PAD * PX + this.titleLines.length * this.titleLH + 56; // under the rule
+    ctx.font = "400 " + bodyPx + "px " + ui.FONT;
+    const lines = ui.wrap(ctx, this.text, textW);
+    const perPage = Math.max(
+      1,
+      Math.floor((this.CARD_H * PX - this.bodyTop - this.CARD_PAD * PX) / this.bodyLH)
     );
-    this.el.sceneEl.appendChild(panel);
-    this.panelEl = panel;
-
-    // Invisible enlarged hit planes over the drawn buttons (canvas px ->
-    // panel-local metres). Children of the panel: they fly and scale with it.
-    this.hitPlanes = [];
-    this.closeHit = this.buttonHit(panel, this.BAR_X, 64, () => this.closePanel());
-    if (this.maxOffset > 0) {
-      this.upHit = this.buttonHit(panel, this.BAR_X, this.bodyTop + 26, () =>
-        this.scrollBy(-this.bodyViewH * 0.6)
-      );
-      this.downHit = this.buttonHit(panel, this.BAR_X, H - 50, () =>
-        this.scrollBy(this.bodyViewH * 0.6)
-      );
+    this.pages = [];
+    for (let i = 0; i < lines.length; i += perPage) {
+      this.pages.push(lines.slice(i, i + perPage));
     }
-    this.redrawPanel();
+    if (!this.pages.length) this.pages.push([]);
   },
 
-  // One invisible 0.17 m hit plane centred on a canvas-space point.
-  buttonHit: function (panel, cx, cy, onClick) {
-    const d = this.data;
-    const W = this.PANEL_W, H = this.PANEL_H;
-    const panelH = d.panelWidth * (H / W);
-    const hit = document.createElement("a-plane");
-    hit.setAttribute("width", 0.17);
-    hit.setAttribute("height", 0.17);
-    hit.setAttribute(
-      "position",
-      `${(cx / W - 0.5) * d.panelWidth} ${(0.5 - cy / H) * panelH} 0.01`
-    );
-    hit.setAttribute("material", "opacity: 0; transparent: true; depthWrite: false");
-    hit.addEventListener("click", onClick);
-    panel.appendChild(hit);
-    this.hitPlanes.push(hit);
-    return hit;
-  },
-
-  // --- text layout: title lines + wrapped body lines, scroll extents ------
-  layoutPanelText: function () {
-    const ctx = this.canvas2.getContext("2d");
-    const W = this.PANEL_W, H = this.PANEL_H, M = this.MARGIN;
-    const textW = W - 2 * M - 56; // room for the scrollbar column
-
-    ctx.font = "600 52px " + this.FONT;
-    this.titleLines = this.wrapText(ctx, this.title, textW);
-    this.bodyTop = 96 + this.titleLines.length * 62 + 46;
-
-    ctx.font = this.data.bodyFontSize + "px " + this.FONT;
-    this.bodyLines = this.wrapText(ctx, this.text, textW);
-    this.lineH = Math.round(this.data.bodyFontSize * 1.5);
-    this.bodyViewH = H - this.bodyTop - M;
-    this.maxOffset = Math.max(0, this.bodyLines.length * this.lineH - this.bodyViewH);
-  },
-
-  scrollBy: function (px) {
-    this.scrollOffset = Math.max(0, Math.min(this.maxOffset, this.scrollOffset + px));
-    this.scrollDirty = true; // consumed by the tick, one redraw per frame max
-  },
-
-  // Full repaint (only ever runs when something changed, ≤ once per frame).
-  redrawPanel: function () {
-    const ctx = this.canvas2.getContext("2d");
-    const W = this.PANEL_W, H = this.PANEL_H, M = this.MARGIN;
-    ctx.fillStyle = "#10131a";
-    ctx.fillRect(0, 0, W, H);
-
-    // Title + accent rule (fixed, never scrolls).
-    ctx.fillStyle = "#eef2f8";
-    ctx.font = "600 52px " + this.FONT;
-    let y = 96;
+  drawPage: function (ctx, w) {
+    const ui = window.FocusStage.ui;
+    const x = this.CARD_PAD * ui.PX;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "600 " + ui.TITLE_PX + "px " + ui.FONT;
+    let y = this.CARD_PAD * ui.PX;
     this.titleLines.forEach((line) => {
-      ctx.fillText(line, M, y);
-      y += 62;
+      y += this.titleLH;
+      ctx.fillText(line, x, y - 14);
     });
-    ctx.fillStyle = "#bfe6ff";
-    ctx.fillRect(M, y - 30, 110, 4);
-
-    // Body, clipped to its viewport, shifted by the scroll offset.
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(M, this.bodyTop - this.lineH, W - 2 * M - 40, this.bodyViewH + this.lineH);
-    ctx.clip();
-    ctx.fillStyle = "#c9d2de";
-    ctx.font = this.data.bodyFontSize + "px " + this.FONT;
-    const first = Math.floor(this.scrollOffset / this.lineH);
-    const last = Math.min(
-      this.bodyLines.length - 1,
-      Math.ceil((this.scrollOffset + this.bodyViewH) / this.lineH)
-    );
-    for (let i = first; i <= last; i++) {
-      ctx.fillText(
-        this.bodyLines[i],
-        M,
-        this.bodyTop + (i + 1) * this.lineH - this.scrollOffset - (this.lineH - this.data.bodyFontSize)
-      );
-    }
-    ctx.restore();
-
-    // Close button (always): ring + X, top-right.
-    const bx = this.BAR_X;
-    ctx.strokeStyle = "#9fb0c8";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(bx, 64, 24, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(bx - 9, 55); ctx.lineTo(bx + 9, 73);
-    ctx.moveTo(bx + 9, 55); ctx.lineTo(bx - 9, 73);
-    ctx.stroke();
-
-    // Scrollbar + arrows only when there is overflow.
-    if (this.maxOffset > 0) {
-      const trackTop = this.bodyTop + 56;
-      const trackBot = H - 84;
-      const trackH = trackBot - trackTop;
-      ctx.fillStyle = "#232a38";
-      ctx.fillRect(bx - 5, trackTop, 10, trackH);
-      const frac = this.bodyViewH / (this.bodyLines.length * this.lineH);
-      const thumbH = Math.max(40, trackH * frac);
-      const thumbY = trackTop + (this.scrollOffset / this.maxOffset) * (trackH - thumbH);
-      ctx.fillStyle = "#8fa2c0";
-      ctx.fillRect(bx - 5, thumbY, 10, thumbH);
-
-      // Up / down triangles at the track's ends.
-      ctx.fillStyle = "#9fb0c8";
-      const tri = (cy, dir) => {
-        ctx.beginPath();
-        ctx.moveTo(bx, cy - 12 * dir);
-        ctx.lineTo(bx - 13, cy + 8 * dir);
-        ctx.lineTo(bx + 13, cy + 8 * dir);
-        ctx.closePath();
-        ctx.fill();
-      };
-      tri(this.bodyTop + 26, 1); // up
-      tri(H - 50, -1); // down
-    }
-
-    // Thin family frame last.
-    ctx.strokeStyle = "#3a4a66";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(14.5, 14.5, W - 29, H - 29);
-    this.panelTex.needsUpdate = true;
+    ctx.fillStyle = "#ffc400"; // accent rule
+    ctx.fillRect(x, y + 10, 120, 5);
+    ctx.fillStyle = "#e6e6e6";
+    ctx.font = "400 " + this.data.bodyFontSize + "px " + ui.FONT;
+    const page = this.pages[this.page] || [];
+    page.forEach((line, i) => {
+      ctx.fillText(line, x, this.bodyTop + (i + 1) * this.bodyLH - 14);
+    });
   },
 
-  // --- inputs while open ---------------------------------------------------
-  attachInputs: function () {
-    this.onWheel = (e) => this.scrollBy(e.deltaY * 0.6);
-    window.addEventListener("wheel", this.onWheel, { passive: true });
-    this.onKey = (e) => {
-      if (e.key === "Escape") this.closePanel();
-    };
-    window.addEventListener("keydown", this.onKey);
-    this.onStick = (e) => {
-      const y = (e.detail && e.detail.y) || 0;
-      this.stickY = Math.abs(y) > 0.15 ? y : 0; // deadzone; consumed in tick
-    };
-    this.hands = ["rightHand", "leftHand"]
-      .map((id) => document.getElementById(id))
-      .filter(Boolean);
-    this.hands.forEach((h) => h.addEventListener("thumbstickmoved", this.onStick));
+  turnPage: function (dir) {
+    if (!this.vr) return;
+    const n = this.pages.length;
+    const p = Math.max(0, Math.min(n - 1, this.page + dir));
+    if (p === this.page) return;
+    this.page = p;
+    this.vr.text.redraw((ctx, w, h) => this.drawPage(ctx, w, h));
+    this.updatePaging();
   },
 
-  detachInputs: function () {
-    window.removeEventListener("wheel", this.onWheel);
-    window.removeEventListener("keydown", this.onKey);
-    (this.hands || []).forEach((h) =>
-      h.removeEventListener("thumbstickmoved", this.onStick)
-    );
-    this.hands = [];
-    this.stickY = 0;
-  },
-
-  refreshRaycasters: function () {
-    window.FocusStage.refreshRaycasters();
-  },
-
-  // Registered only while the panel is open (addBehavior in openPanel);
-  // self-deregisters once it is closed and home. (The fly in/out itself is
-  // the focus stage's tween.)
-  tick: function (time, dt) {
-    if (this.focused && !this.closing) {
-      // Held thumbstick = continuous scroll (pull back -> read on).
-      if (this.stickY) this.scrollBy(this.stickY * this.data.scrollSpeed * (dt / 1000));
-      if (this.scrollDirty) {
-        this.scrollDirty = false;
-        this.redrawPanel(); // ≤ one repaint per frame
-      }
-      return;
-    }
-    if (!this.focused) this.el.sceneEl.removeBehavior(this); // closed: go idle
+  updatePaging: function () {
+    if (!this.vr || !this.vr.count) return;
+    const n = this.pages.length;
+    this.vr.count.set(`${this.page + 1} / ${n}`);
+    this.vr.prev.setEnabled(this.page > 0);
+    this.vr.next.setEnabled(this.page < n - 1);
   },
 
   remove: function () {
@@ -517,17 +379,7 @@ AFRAME.registerComponent("info-terminal", {
       this.overlay.removeEventListener("click", this.onOverlayClick);
       window.removeEventListener("keydown", this.onWebKey);
     }
-    this.detachInputs();
-    if (this.flyer) this.flyer.stop();
-    if (this.stage) this.stage.close();
-    if (this.panelTopRestore) this.panelTopRestore();
-    if (this.panelEl && this.panelEl.parentNode) {
-      this.panelEl.parentNode.removeChild(this.panelEl);
-    }
-    if (this.panelGeo) this.panelGeo.dispose();
-    if (this.panelMat) this.panelMat.dispose();
-    if (this.panelTex) this.panelTex.dispose();
-    this.el.sceneEl.removeBehavior(this);
+    this.closePanel();
     if (this.rig) {
       this.rig.hitEl.removeEventListener("click", this.onClick);
       this.rig.dispose();

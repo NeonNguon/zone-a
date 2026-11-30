@@ -483,13 +483,11 @@ AFRAME.registerComponent("map-contact-cue", {
 // map-focus — click/select a sphere to reveal its artwork image full-view,
 // with the SAME interaction grammar as the wall's wall-focus (js/zone-b.js):
 //
-//  - VR (in-world): on the shared focus stage (js/focus-stage.js). An
-//    a-image springs from the sphere's spot to the stage at the visitor's
-//    eye height (title + year beneath, the whole scene dimmed, drawn over
-//    everything and following the rig); select it again — or the dimmed
-//    space — to send it back to the sphere and away. Capture-and-restore: the
-//    fly-out returns to the sphere's exact world spot, then the image is
-//    removed; the sphere itself never moves.
+//  - VR (in-world): the Zone A focus view, on the shared focus stage
+//    (js/focus-stage.js): the scene dims and a panel opens at the visitor's
+//    eye height, drawn over everything and following the rig — the picture
+//    with its title + year beneath. Dismiss = the dimmed space. The sphere
+//    itself never moves.
 //  - WEB (desktop/mobile): REUSES the wall's #zoneb-focus blurred overlay —
 //    the full-res picture FLIES in from the sphere's on-screen position
 //    (FLIP), dismissed by clicking the backdrop or pressing Esc.
@@ -499,8 +497,8 @@ AFRAME.registerComponent("map-contact-cue", {
 // anim/busy guards ignore clicks mid-transition (double-click safe).
 //
 // Tunables: height (VR picture height at the stage's 1.8 m reference,
-// default 1.1) / dur / aspect (the revealed picture's w:h, matching the wall
-// tiles' 1.5). distance / dimRadius / dimOpacity are no longer read: the focus
+// default 1.1) / dur (web fly-in, ms) / aspect (the revealed picture's w:h,
+// matching the wall tiles' 1.5). distance / dimRadius / dimOpacity are no longer read: the focus
 // stage owns distance and dim (FocusStage.config).
 // ----------------------------------------------------------------
 AFRAME.registerComponent("map-focus", {
@@ -519,12 +517,7 @@ AFRAME.registerComponent("map-focus", {
     this.mode = null; // 'vr' | 'web'
     this.busy = false; // a web fly transition is running
     this.stage = null; // the open FocusStage (VR)
-    this.flyer = null; // the stage's tween carrying the reveal (VR)
-    this.vrUI = null; // backing + caption under the stage anchor (VR)
-    this.imgTopRestore = null; // undo for the reveal's on-top drawing (VR)
-    this.closingVR = false; // flying back to the sphere
-    this.flyEl = null; // the VR a-image doing the reveal
-    this.home = null; // its spawn transform at the sphere { pos, quat, scale }
+    this.vrUI = null; // the VR panel's parts (caption + on-top undos)
 
     // Web reveal reuses the wall's blurred overlay DOM (index.html).
     this.overlay = document.getElementById("zoneb-focus");
@@ -585,20 +578,17 @@ AFRAME.registerComponent("map-focus", {
   },
 
   // ================= VR (in-world) path =================
-  // On the shared focus stage (js/focus-stage.js): an a-image springs from
-  // the sphere's spot to the stage — `height` m tall at the stage's 1.8 m
-  // reference distance, centred at the visitor's real eye height — drawn
-  // over everything and pinned there (it follows the rig), with the same
-  // backing + caption strip (title, year) as the wall. Select the picture
-  // again, or the dimmed space, and it flies back down to its sphere and is
-  // removed; the sphere itself never moves.
+  // The Zone A focus view, on the shared focus stage (js/focus-stage.js):
+  // the scene dims and a panel opens at the visitor's real eye height, drawn
+  // over everything and following the rig — the picture (the same full-size
+  // file the web reveal shows, `height` m tall at the 1.8 m reference) with
+  // its title + year beneath. Dismiss = point at the dimmed space and pull
+  // the trigger. The sphere itself never moves.
   focusVR: function (target) {
     const FS = window.FocusStage;
     const stage = FS.open({
-      onDimClick: () => {
-        if (!this.vrBusy()) this.dismissVR();
-      },
-      onClose: () => this.dismissVR(true), // exit-vr: remove at once
+      onDimClick: () => this.dismissVR(),
+      onClose: () => this.dismissVR(), // exit-vr / another view opening
     });
     if (!stage) {
       this.mode = null;
@@ -606,105 +596,69 @@ AFRAME.registerComponent("map-focus", {
     }
     this.stage = stage;
     const s = stage.scale;
+    const ui = FS.ui;
     const h = this.data.height; // at the reference distance
     const w = h * this.data.aspect;
+    const panelW = Math.max(w, 1.1) + 0.16;
 
-    // The revealed picture: the wall's 512 tile texture (Quest-friendly, the
-    // same asset the wall tiles show), scene-rooted so world == local.
-    const img = document.createElement("a-image");
-    img.setAttribute("src", "web4map-512/" + encodeURIComponent(target.dataset.file));
-    img.setAttribute("width", w);
-    img.setAttribute("height", h);
-    img.setAttribute("class", FS.CLICK_CLASS); // select it again -> dismiss
-    img.addEventListener("click", () => {
-      if (!this.vrBusy()) this.dismissVR();
-    });
-    this.el.sceneEl.appendChild(img);
-    this.flyEl = img;
-
-    // Spawn AT the sphere (tiny, facing the visitor), captured as home for
-    // the exact fly-back.
-    const faceQuat = new THREE.Quaternion();
-    stage.getWorldPose(null, faceQuat);
-    const startScale = Math.max(0.05, (this.dataSphereRadius() * 2) / h);
-    this.home = {
-      pos: this.targetWorldPos(target),
-      quat: faceQuat,
-      scale: new THREE.Vector3(startScale, startScale, startScale),
-    };
-    const obj = img.object3D;
-    obj.position.copy(this.home.pos);
-    obj.quaternion.copy(this.home.quat);
-    obj.scale.copy(this.home.scale);
-    this.imgTopRestore = FS.onTop(img, FS.ORDER.image);
-
-    // Backing + caption under the anchor, laid out at the reference distance.
     const root = document.createElement("a-entity");
     root.setAttribute("scale", `${s} ${s} ${s}`);
-    const panelW = Math.max(w, 1.1) + 0.16;
-    const cap = FS.ui.caption(panelW, {
+
+    const file = target.dataset.file || "";
+    const img = document.createElement("a-image");
+    img.setAttribute("src", "web4map/" + encodeURIComponent(file));
+    img.setAttribute("width", w);
+    img.setAttribute("height", h);
+    img.setAttribute("class", FS.CLICK_CLASS); // a laser no-op
+    root.appendChild(img);
+
+    const cap = ui.caption(panelW, {
       title: target.getAttribute("data-title") || "",
       year: "2026", // literal constant, matching the wall and the web reveal
     });
     const capTop = -h / 2 - 0.02;
     cap.el.setAttribute("position", `0 ${capTop - cap.height / 2} 0`);
+    root.appendChild(cap.el);
+
     const top = h / 2 + 0.08;
     const bottom = capTop - cap.height - 0.08;
-    const back = FS.ui.backing(panelW, top, bottom);
+    const back = ui.backing(panelW, top, bottom);
     root.appendChild(back);
-    root.appendChild(FS.ui.catcher(panelW, top, bottom)); // panel = laser no-op
-    root.appendChild(cap.el);
+    root.appendChild(ui.catcher(panelW, top, bottom)); // panel = laser no-op
+
     stage.anchor.appendChild(root);
     this.vrUI = {
       cap: cap,
-      restores: [FS.onTop(back, FS.ORDER.backing), FS.onTop(cap.el, FS.ORDER.text)],
+      restores: [
+        FS.onTop(back, FS.ORDER.backing),
+        FS.onTop(img, FS.ORDER.image),
+        FS.onTop(cap.el, FS.ORDER.text),
+      ],
     };
-
     this.focused = target;
-    this.flyer = stage.fly(obj, { worldScale: s, dur: this.data.dur });
     FS.refreshSoon();
   },
 
-  // True while the picture is flying in or back (clicks wait for it).
+  // Nothing animates in the VR view any more; kept for the shared guards.
   vrBusy: function () {
-    return !!(this.closingVR || (this.flyer && this.flyer.moving));
+    return false;
   },
 
-  // The board's current sphereRadius (fly-out start size follows it).
+  // The board's current sphereRadius (the web fly-in start size follows it).
   dataSphereRadius: function () {
     const board = this.el.components["map-board"];
     return board ? board.data.sphereRadius : 0.12;
   },
 
-  dismissVR: function (immediate) {
-    const img = this.flyEl;
-    if (!img || !this.home || this.closingVR) return;
-    this.closingVR = true;
-
-    // Un-dim immediately; the picture flies back down to its sphere.
+  dismissVR: function () {
+    if (!this.focused) return;
     this.teardownStageVR();
-
-    const finish = () => {
-      if (this.imgTopRestore) this.imgTopRestore();
-      this.imgTopRestore = null;
-      if (img.parentNode) img.parentNode.removeChild(img);
-      this.flyEl = null;
-      this.flyer = null;
-      this.home = null;
-      this.focused = null;
-      this.mode = null;
-      this.closingVR = false;
-      window.FocusStage.refreshSoon();
-    };
-    if (immediate || !this.flyer) {
-      if (this.flyer) this.flyer.stop();
-      finish();
-    } else {
-      this.flyer.back(this.home, this.data.dur, finish);
-    }
+    this.focused = null;
+    this.mode = null;
+    window.FocusStage.refreshSoon();
   },
 
-  // Remove the backing + caption and close the stage (dim, anchor, lasers).
+  // Remove the panel and close the stage (dim, anchor, lasers).
   teardownStageVR: function () {
     if (this.vrUI) {
       this.vrUI.restores.reverse().forEach((r) => r());
@@ -836,9 +790,6 @@ AFRAME.registerComponent("map-focus", {
     if (this.overlay && this.onOverlayClick) {
       this.overlay.removeEventListener("click", this.onOverlayClick);
     }
-    if (this.flyEl && this.flyEl.parentNode) {
-      this.flyEl.parentNode.removeChild(this.flyEl);
-    }
     if (this.overlay && this.mode === "web") {
       this.overlay.classList.remove("visible");
     }
@@ -847,16 +798,9 @@ AFRAME.registerComponent("map-focus", {
       this.imgEl.style.transform = "none";
     }
     this.teardownStageVR();
-    if (this.flyer) this.flyer.stop();
-    this.flyer = null;
-    if (this.imgTopRestore) this.imgTopRestore();
-    this.imgTopRestore = null;
-    this.closingVR = false;
     if (this.cameraEl) this.cameraEl.setAttribute("look-controls", "enabled", true);
     this.focused = null;
     this.mode = null;
     this.busy = false;
-    this.home = null;
-    this.flyEl = null;
   },
 });
