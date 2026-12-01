@@ -105,6 +105,10 @@
          AudioKit owns the page's one AudioListener — this does not make a
          second. See the header of js/zone-b-audio.js. -->
     <script src="js/zone-b-audio.js?v=20261201-1309"></script>
+    <!-- The map room's quiet background bed (audio/spheric_futuristic.wav),
+         gated on the room's own visibility. After js/audio.js (shared
+         AudioListener). See the header of js/map-room-audio.js. -->
+    <script src="js/map-room-audio.js?v=20261201-1309"></script>
     <!-- Zone B teleport terminals (square <-> floor map). Moved down here from
          beside zone-b-map.js so it loads after the park; it still comes after
          zone-b-map.js and transition.js (it reads their live config and
@@ -1806,7 +1810,8 @@
            height / dur / aspect on map-focus (its VR reveal stands on the
            shared focus stage, which owns distance and dim: FocusStage.config).
            ============================================================ -->
-      <a-entity id="zone-b-map" zone-b-map-root="offset: 0 0 -400; shown: false">
+      <a-entity id="zone-b-map" zone-b-map-root="offset: 0 0 -400; shown: false"
+        map-room-audio="volume: 0.25">
         <a-entity
           id="zone-b-map-board"
           rotation="0 -90 0"
