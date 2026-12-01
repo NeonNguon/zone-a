@@ -60,4 +60,32 @@ window.ZoneTexts = {
     phone:
       "On a phone, choose the guided tour. Exploring freely needs a computer or a VR headset.",
   },
+  // The end screen (js/end-screen.js): shown when the visitor clicks the End
+  // terminal, on a screen as a page over the scene and in the headset as a
+  // panel. Both draw from this: a title, then blocks of lines, each line
+  // its own row. Edit the wording here.
+  end: {
+    title: "Thank You For Visiting",
+    blocks: [
+      [
+        "This VR exhibition was co-developed with Claude (Anthropic):",
+        "Opus 4.8, Opus 5, Opus 5.5, Fable 5, Fable 5.2",
+      ],
+      [
+        "Visual assets (skyscrapers, boats, avatars, graffiti): Midjourney",
+        "Saigon sounds: Vietnam Sound Library",
+        "Foley sounds and avatar voice-over: ElevenLabs",
+      ],
+      [
+        "Thanks to my PhD supervisors",
+        "Assoc. Prof. Shane Hulbert, Dr Nikos Pantazopoulos and Dr Steven Rendall",
+        "RMIT Melbourne, School of Art",
+      ],
+      [
+        "Special thanks to Tom Nguyen and Dr Patrick Hartono",
+        "RMIT Vietnam, School of Communication & Design",
+        "for their technical VR and AI knowledge",
+      ],
+    ],
+  },
 };
