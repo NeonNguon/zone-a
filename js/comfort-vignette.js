@@ -39,14 +39,42 @@
 // fully open: the mesh is invisible and the tick only reads the two signals.
 //
 // TUNABLES (setAttribute on #camera, live):
-//   enabled   true
+//   enabled   true   (and see window.ComfortVignette below)
 //   strength  0.85   how dark the ring gets at full movement (0..1)
 //   inner     32     degrees: half-angle of the clear centre at full movement
 //   softness  14     degrees: the soft edge from clear to full dark
 //   fadeIn    150    ms
 //   fadeOut   300    ms
 //   walkSpeed 2      m/s of stick walking that counts as full movement
+//
+// window.ComfortVignette = { isEnabled(), setEnabled(on), toggle() }: the
+// visitor's own on/off, remembered on the device (localStorage, guarded:
+// no storage = on), read on load. Off while moving opens the view smoothly.
 // ================================================================
+(function () {
+  const KEY = "zone-a:comfort-vignette";
+  let on = true;
+  try {
+    if (localStorage.getItem(KEY) === "off") on = false;
+  } catch (e) {}
+
+  window.ComfortVignette = {
+    isEnabled: function () {
+      return on;
+    },
+    setEnabled: function (v) {
+      on = !!v;
+      try {
+        localStorage.setItem(KEY, on ? "on" : "off");
+      } catch (e) {}
+      return on;
+    },
+    toggle: function () {
+      return this.setEnabled(!on);
+    },
+  };
+})();
+
 AFRAME.registerComponent("comfort-vignette", {
   schema: {
     enabled: { type: "boolean", default: true },
@@ -189,7 +217,7 @@ AFRAME.registerComponent("comfort-vignette", {
     const turnRate = this.consumeTurn() / (dt / 1000);
     const turnFull = (this.turner && this.turner.data.smoothSpeed) || 90;
     const d = this.data;
-    const enabled = d.enabled;
+    const enabled = d.enabled && window.ComfortVignette.isEnabled();
     const target = enabled
       ? Math.min(1, Math.max(speed / Math.max(0.1, d.walkSpeed), turnRate / Math.max(1, turnFull)))
       : 0;
