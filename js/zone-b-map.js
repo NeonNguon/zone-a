@@ -146,6 +146,7 @@ AFRAME.registerComponent("map-board", {
     // mouseenter / mouseleave bubble up from the hit targets.
     this.hoverCount = {}; // target index -> rays on it (two lasers)
     this.halos = {}; // target index -> ring mesh
+    this.stems = {}; // target index -> line + dot down to the map
     this._cam = new THREE.Vector3();
     this.nextHitSize = 0;
     this.onHoverIn = (e) => this.hover(e.target, 1);
@@ -428,6 +429,31 @@ AFRAME.registerComponent("map-board", {
       this.sphereGroup.remove(this.halos[i]);
       delete this.halos[i];
     }
+
+    // THE STEM: a thin yellow line from the pointed-at sphere straight down
+    // to its spot on the map, ending in a small dot — which street it
+    // belongs to, without guessing from the floating sphere alone. Vertical
+    // (not camera-facing); its thickness follows distance in tick().
+    if (on && !this.stems[i]) {
+      if (!this.stemGeo) {
+        this.stemGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+        this.stemGeo.translate(0, 0.5, 0); // base at the origin, grows up
+        this.stemDotGeo = new THREE.CircleGeometry(1, 24);
+        this.stemDotGeo.rotateX(-Math.PI / 2); // flat on the map
+        this.stemMat = new THREE.MeshBasicMaterial({ color: 0xffc400, toneMapped: false });
+      }
+      const stem = new THREE.Group();
+      stem.position.set(sphere.position.x, this.data.yLift + 0.006, sphere.position.z);
+      const line = new THREE.Mesh(this.stemGeo, this.stemMat);
+      line.scale.y = sphere.position.y - stem.position.y; // up to the centre
+      const dot = new THREE.Mesh(this.stemDotGeo, this.stemMat);
+      stem.add(line, dot);
+      this.sphereGroup.add(stem);
+      this.stems[i] = stem;
+    } else if (!on && this.stems[i]) {
+      this.sphereGroup.remove(this.stems[i]);
+      delete this.stems[i];
+    }
   },
 
   clearHighlights: function () {
@@ -459,6 +485,14 @@ AFRAME.registerComponent("map-board", {
       h.lookAt(world);
       const d = this._cam.distanceTo(h.position);
       h.scale.setScalar(Math.max(this.data.sphereRadius, d * ringK));
+    });
+    // Stems: ~4 mm thick close up, thicker with distance so a far one is
+    // still a visible line, not a flickering hairline; the dot 4x as wide.
+    Object.keys(this.stems).forEach((i) => {
+      const s = this.stems[i];
+      const w = Math.max(0.004, this._cam.distanceTo(s.position) * 0.0012);
+      s.children[0].scale.x = s.children[0].scale.z = w;
+      s.children[1].scale.setScalar(w * 4);
     });
     // FAR ONES ARE AS EASY TO HIT AS NEAR ONES: each hit target grows with
     // its distance, to about the same angle in view (hitAngle), never below
