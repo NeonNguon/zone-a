@@ -25,10 +25,13 @@
 //
 // SHADOWS. Each frame the spheres standing in a beam are projected along
 // that beam's lean down to the floor; the strongest `shadows` of them (up to
-// 16) go to the floor's shader as soft discs that take light away — only
+// 24) go to the floor's shader as soft discs that take light away — only
 // where a beam lights the floor, so a shadow lives inside the pool and
-// slides as the beam wanders and sways. `shadowStrength` how dark,
-// `shadowSize` its radius against the sphere's, `shadowSoft` its edge.
+// slides as the beam wanders and sways. NOTHING POPS: every sphere-and-beam
+// shadow EASES towards its strength (`shadowEase` s), so one fades in and
+// out rather than appearing or vanishing, and the last few places under the
+// cap fade too. `shadowStrength` how dark, `shadowSize` its radius against
+// the sphere's, `shadowSoft` its edge.
 //
 // THE SPHERES AND THE AIR CATCH THE LIGHT. Nothing here is a real light
 // (spotlights, lit materials and shadow maps would cost the Quest dearly).
@@ -77,10 +80,11 @@ AFRAME.registerComponent("map-shafts", {
     roomDim: { type: "number", default: 0.2 },
     pool: { type: "number", default: 1.0 },
     sphereLight: { type: "number", default: 1.0 },
-    shadows: { type: "int", default: 16 },
+    shadows: { type: "int", default: 24 },
     shadowStrength: { type: "number", default: 0.8 },
     shadowSize: { type: "number", default: 1.1 },
     shadowSoft: { type: "number", default: 0.6 },
+    shadowEase: { type: "number", default: 0.5 },
     tilt: { type: "number", default: 18 },
     tiltSway: { type: "number", default: 10 },
     azimuth: { type: "number", default: 35 },
@@ -98,7 +102,7 @@ AFRAME.registerComponent("map-shafts", {
   },
 
   MAX: 8, // beams the floor's and the motes' shaders test against
-  MAX_SHADOWS: 16, // shadow discs the floor's shader takes
+  MAX_SHADOWS: 24, // shadow discs the floor's shader takes
 
   init: function () {
     this.group = null;
@@ -111,6 +115,8 @@ AFRAME.registerComponent("map-shafts", {
     this._w = new THREE.Vector3();
     this.color = new THREE.Color(this.data.color);
     this.cand = []; // shadow candidates, reused
+    this.shade = new Map(); // sphere*16+beam -> { m, b, v, target } eased
+    this._dt = 16;
     // The floor's lighting uniforms, shared by all four tile materials.
     const vecs = (n, y) => Array.from({ length: n }, () => new THREE.Vector3(0, y, 0));
     this.floorU = {
@@ -294,7 +300,8 @@ AFRAME.registerComponent("map-shafts", {
     if (!this.group) return;
     const d = this.data;
     const want = d.enabled && this.inRoom() ? 1 : 0;
-    const step = (dt || 16) / 1000 / Math.max(0.05, d.fade);
+    this._dt = dt || 16;
+    const step = this._dt / 1000 / Math.max(0.05, d.fade);
     this.fadeNow = want ? Math.min(1, this.fadeNow + step) : Math.max(0, this.fadeNow - step);
     this.group.visible = this.fadeNow > 0;
     // The dim you see (display space), and the same in linear for the shaders.
@@ -342,7 +349,7 @@ AFRAME.registerComponent("map-shafts", {
             "uniform vec3 uMapAxis[8];",
             "uniform vec3 uMapLight;",
             "uniform float uMapShadows, uMapShadowSoft;",
-            "uniform vec4 uMapShadow[16];",
+            "uniform vec4 uMapShadow[24];",
             "varying vec3 vMapW;",
           ].join("\n") +
           "\n" +
@@ -361,7 +368,7 @@ AFRAME.registerComponent("map-shafts", {
               "  }",
               "  mapLit = min(1.0, mapLit * uMapPool);",
               // Shadows: soft discs (x, z, radius, strength) taking light away.
-              "  for (int j = 0; j < 16; j++) {",
+              "  for (int j = 0; j < 24; j++) {",
               "    if (float(j) >= uMapShadows) break;",
               "    vec4 sh = uMapShadow[j];",
               "    float dist = length(vMapW.xz - sh.xy);",
@@ -389,8 +396,8 @@ AFRAME.registerComponent("map-shafts", {
     const n = board.placements.length;
     const k = d.sphereLight;
     const live = fade > 0;
-    const cand = this.cand;
-    cand.length = 0;
+    // Every shadow's TARGET this frame starts at 0; lit pairs raise theirs.
+    this.shade.forEach((s) => (s.target = 0));
     for (let i = 0; i < n; i++) {
       const m = g.children[i];
       const base = m && m.userData.base;
@@ -401,18 +408,35 @@ AFRAME.registerComponent("map-shafts", {
           const l = this.beamAt(this.beams[j], m.position);
           if (l <= 0) continue;
           L += l;
-          if (d.shadows > 0) cand.push({ m: m, b: this.beams[j], l: l * fade });
+          if (d.shadows > 0) {
+            const key = i * 16 + j;
+            let s = this.shade.get(key);
+            if (!s) this.shade.set(key, (s = { m: m, b: this.beams[j], v: 0, target: 0 }));
+            s.target = l * fade;
+          }
         }
       }
       L = Math.min(1, L * fade * k);
-      m.material.color.copy(base).multiplyScalar(amb + (1 - amb) * L);
+      const breath = m.userData.breath || 1;
+      m.material.color.copy(base).multiplyScalar((amb + (1 - amb) * L) * breath);
     }
-    if (!live || !cand.length) return;
 
-    // The shadows: the brightest-lit spheres, cast along their beam's lean
-    // down to the floor, in world space.
-    cand.sort((a, b) => b.l - a.l);
+    // EASE every shadow towards its target; drop the ones faded to nothing.
+    const cand = this.cand;
+    cand.length = 0;
+    const kk = Math.min(1, this._dt / 1000 / Math.max(0.05, d.shadowEase));
+    this.shade.forEach((s, key) => {
+      s.v += (s.target - s.v) * kk;
+      if (s.v < 0.005 && s.target === 0) this.shade.delete(key);
+      else cand.push(s);
+    });
+    if (!cand.length) return;
+
+    // The shadows: the strongest, cast along their beam's lean down to the
+    // floor, in world space; the last few places under the cap fade out.
+    cand.sort((a, b) => b.v - a.v);
     const count = Math.min(cand.length, d.shadows, this.MAX_SHADOWS);
+    const tail = 4;
     const floorY = this.el.object3D.getWorldPosition(this._w).y + board.data.yLift;
     this.el.object3D.getWorldQuaternion(this._q);
     const radius = board.data.sphereRadius * d.shadowSize;
@@ -426,7 +450,7 @@ AFRAME.registerComponent("map-shafts", {
         this._w.x - ax.x * drop,
         this._w.z - ax.z * drop,
         radius,
-        d.shadowStrength * c.l
+        d.shadowStrength * c.v * Math.min(1, (count - i) / tail)
       );
     }
     U.uMapShadows.value = count;
@@ -465,6 +489,7 @@ AFRAME.registerComponent("map-shafts", {
   },
 
   dispose: function () {
+    if (this.shade) this.shade.clear(); // they point at the old beams
     this.floorU.uMapAmb.value = 1;
     this.lightSpheres(1, 0);
     this.publish(0);

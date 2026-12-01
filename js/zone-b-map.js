@@ -107,6 +107,9 @@ AFRAME.registerComponent("zone-b-map-root", {
 //   sphereRadius     — visual sphere radius (m).
 //   hoverHeight      — sphere centre height above the map (m), ~waist height.
 //   gapBehindWall    — metres between the wall plane and the map's near edge.
+//   breathe          — how much each sphere slowly swells (fraction, 0 = still)
+//   breatheGlow      — how much brighter it glows at the top of a breath
+//   breathePeriod    — seconds, roughly, per breath (each its own pace/phase)
 // ----------------------------------------------------------------
 AFRAME.registerComponent("map-board", {
   schema: {
@@ -115,6 +118,9 @@ AFRAME.registerComponent("map-board", {
     sphereRadius: { type: "number", default: 0.12 },
     hoverHeight: { type: "number", default: 1.0 },
     gapBehindWall: { type: "number", default: 1.0 },
+    breathe: { type: "number", default: 0.06 },
+    breatheGlow: { type: "number", default: 0.15 },
+    breathePeriod: { type: "number", default: 6 },
     sidecar: { type: "string", default: "assets/zone-b-map-saigon.json" },
     manifest: { type: "string", default: "web4map-512/manifest.json" }, // titles
     yLift: { type: "number", default: 0.02 }, // plane above floor (anti z-fight)
@@ -317,6 +323,10 @@ AFRAME.registerComponent("map-board", {
       this.materials[this.placements.indexOf(p)] = mat;
       const m = new THREE.Mesh(this.sphereGeo, mat);
       m.userData.base = new THREE.Color(p.color); // the unlit colour
+      // Its own breath: a pace (x0.8..1.2) and a phase, so none are in step.
+      m.userData.pace = 0.8 + Math.random() * 0.4;
+      m.userData.phase = Math.random() * Math.PI * 2;
+      m.userData.breath = 1; // brightness factor (js/map-shafts.js reads it)
       m.scale.setScalar(r);
       m.position.set(p.x, y, p.z);
       this.sphereGroup.add(m);
@@ -400,6 +410,7 @@ AFRAME.registerComponent("map-board", {
     const sphere = this.sphereGroup && this.sphereGroup.children[i];
     if (!sphere) return;
     const r = this.data.sphereRadius;
+    sphere.userData.hl = on; // the breath keeps the hover pop (tick)
     sphere.scale.setScalar(on ? r * 1.5 : r);
     if (on && !this.halos[i]) {
       // A thin ring in the exhibition's yellow, with a faint dark edge so it
@@ -458,6 +469,27 @@ AFRAME.registerComponent("map-board", {
     }
   },
 
+  // THE BREATH: each sphere slowly swells and glows and settles again, on
+  // its own pace and phase. Scale here; the glow is a brightness factor in
+  // userData.breath, applied by js/map-shafts.js with the light it catches
+  // (or here, directly, when there is no map-shafts to do it).
+  breatheSpheres: function (t) {
+    const d = this.data;
+    const g = this.sphereGroup;
+    if (!g || !this.placements) return;
+    const w = (2 * Math.PI) / Math.max(0.5, d.breathePeriod);
+    const secs = (t / 1000) % 3600;
+    const own = !this.el.components["map-shafts"];
+    for (let i = 0; i < this.placements.length; i++) {
+      const m = g.children[i];
+      if (!m || !m.userData.base) continue;
+      const b = Math.sin(secs * w * m.userData.pace + m.userData.phase);
+      m.scale.setScalar(d.sphereRadius * (m.userData.hl ? 1.5 : 1) * (1 + d.breathe * b));
+      m.userData.breath = 1 + d.breatheGlow * b;
+      if (own) m.material.color.copy(m.userData.base).multiplyScalar(m.userData.breath);
+    }
+  },
+
   clearHighlights: function () {
     Object.keys(this.halos).forEach((i) => this.setHighlight(Number(i), false));
     this.hoverCount = {};
@@ -474,6 +506,7 @@ AFRAME.registerComponent("map-board", {
       if (Object.keys(this.halos).length) this.clearHighlights();
       return;
     }
+    this.breatheSpheres(t);
     const cam = this.el.sceneEl.camera;
     if (!cam) return;
     cam.getWorldPosition(this._cam);
