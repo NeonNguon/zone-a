@@ -134,6 +134,9 @@
     <!-- THE GUIDED TOUR: the engine (window.Tour) and its stops
          (window.TourScript, plain data: edit js/tour-script.js to change the
          tour). AFTER everything it drives. See js/tour.js. -->
+    <!-- The feel of walking: footsteps (desktop + VR), a subtle head bob
+         (desktop only, never in VR). On #rig. See js/walk-feel.js. -->
+    <script src="js/walk-feel.js?v=20261201-0708"></script>
     <!-- The foyer's End terminal: shown once all three works are visited. -->
     <script src="js/end-terminal.js?v=20261201-0708"></script>
     <script src="js/tour.js?v=20261201-0708"></script>
@@ -2121,7 +2124,7 @@
            not part of the floorplan at all, gets the same walls the gallery
            has. Tunables on this entity: playerRadius / doorOverlap /
            teleportThreshold / enabled / debug. -->
-      <a-entity id="rig" position="0 0 0" rig-collision>
+      <a-entity id="rig" position="0 0 0" rig-collision walk-feel>
         <!-- Camera at standing eye height; desktop controls unchanged.
              near:0.1 (up from the 0.005 default) tightens the depth range so
              far-off surfaces — the floor, skyline plane edges — stop shimmering

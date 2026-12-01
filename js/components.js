@@ -200,6 +200,8 @@ AFRAME.registerComponent("stick-turn", {
 
     this._before = new THREE.Vector3();
     this._after = new THREE.Vector3();
+    this.shiftX = 0; // rig shift from turning, read + zeroed by walk-feel
+    this.shiftZ = 0;
 
     this.onStick = (e) => {
       if (!this.el.sceneEl.is("vr-mode")) return; // VR only
@@ -247,8 +249,14 @@ AFRAME.registerComponent("stick-turn", {
     rig.rotation.y += THREE.MathUtils.degToRad(deg);
     rig.updateMatrixWorld(true);
     cam.getWorldPosition(this._after);
-    rig.position.x += this._before.x - this._after.x;
-    rig.position.z += this._before.z - this._after.z;
+    const sx = this._before.x - this._after.x;
+    const sz = this._before.z - this._after.z;
+    rig.position.x += sx;
+    rig.position.z += sz;
+    // Bookkeeping only: how far turning shifted the rig since walk-feel
+    // (js/walk-feel.js) last looked, so it does not take a turn for a step.
+    this.shiftX += sx;
+    this.shiftZ += sz;
   },
 
   // The thumbstick press, straight from the controller's gamepad.
