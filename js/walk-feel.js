@@ -33,7 +33,7 @@
 //   bob        true   desktop head bob
 //   stride     0.7    metres per step in VR (stick walking at 2 m/s)
 //   screenStride 4.5  metres per step on a screen (wasd walks at ~11 m/s)
-//   bobHeight  0.025  metres, the bob's depth
+//   bobHeight  0.025  metres, the bob's depth (off under prefers-reduced-motion)
 //   volume     0.3    footstep level (the guides and memories play at ~1)
 //   sounds     ""     comma-separated audio files; "" = synthesised steps
 //   maxSpeed   15     m/s; anything faster in one frame is a jump, not a step
@@ -65,18 +65,43 @@ AFRAME.registerComponent("walk-feel", {
     this.walking = false;
     this.stillFor = 0; // ms without movement
 
+    // The bob (desktop only): its current offset, and whether the visitor
+    // asked the system for less motion.
+    this.bobY = 0;
+    this.reducedMotion = false;
+    if (window.matchMedia) {
+      this.motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      this.reducedMotion = this.motionQuery.matches;
+      this.onMotionPref = (e) => {
+        this.reducedMotion = e.matches;
+        if (e.matches) this.resetBob();
+      };
+      if (this.motionQuery.addEventListener) {
+        this.motionQuery.addEventListener("change", this.onMotionPref);
+      }
+    }
+
     this.onModeSwitch = () => {
       this.hasLast = false; // the measured thing changes: new baseline
       this.endWalk();
+      this.resetBob(); // NO camera offset in VR, from the very first frame
     };
     this.el.sceneEl.addEventListener("enter-vr", this.onModeSwitch);
     this.el.sceneEl.addEventListener("exit-vr", this.onModeSwitch);
   },
 
+  update: function () {
+    if (!this.data.bob) this.resetBob();
+  },
+
   remove: function () {
     this.el.sceneEl.removeEventListener("enter-vr", this.onModeSwitch);
     this.el.sceneEl.removeEventListener("exit-vr", this.onModeSwitch);
+    if (this.motionQuery && this.motionQuery.removeEventListener) {
+      this.motionQuery.removeEventListener("change", this.onMotionPref);
+    }
     this.endWalk();
+    this.resetBob();
   },
 
   // Is something other than walking moving the visitor right now?
@@ -125,6 +150,7 @@ AFRAME.registerComponent("walk-feel", {
     let dx = p.x - this.last.x - (vr ? shift.x : 0);
     let dz = p.z - this.last.z - (vr ? shift.z : 0);
     this.last.copy(p);
+    if (this.bobY !== 0) this.settleBob(dt, vr); // only while it is off rest
     if (dx === 0 && dz === 0) return this.still(dt);
 
     const d = Math.sqrt(dx * dx + dz * dz);
@@ -160,6 +186,54 @@ AFRAME.registerComponent("walk-feel", {
     this.walked += d;
     this.total += d;
     if (Math.floor(this.walked / stride) > before) this.footfall(vr);
+    this.bob(vr, stride);
+  },
+
+  // ---- head bob (desktop only) --------------------------------------------
+  // WHERE: on the three.js camera INSIDE #camera (A-Frame's camera component
+  // makes it a child of the entity, at local 0 0 0), never on the entity or
+  // the rig. Everything that reads or writes heights — bench-sit (the
+  // entity's y), TeleportRig, rig-collision, the focus stage's anchor, the
+  // audio listener, walk-feel's own measuring — uses the entity or the rig,
+  // so none of it ever sees the bob; only the rendered view moves.
+  // SHAPE: vertical only; one down-up cycle per step, lowest at the
+  // footfall: -bobHeight x (0.5 + 0.5 cos(2 pi x phase)), phase = walked /
+  // stride (0 at a footfall). A walk starts at phase 0.5, the top, and the
+  // depth eases in over its first step.
+  // NEVER IN VR: no offset at all in vr-mode, and enter-vr zeroes it.
+  bobOK: function (vr) {
+    return !vr && this.data.bob && !this.reducedMotion && this.data.bobHeight > 0;
+  },
+
+  viewCam: function () {
+    return this.camEl && this.camEl.getObject3D("camera");
+  },
+
+  bob: function (vr, stride) {
+    if (!this.bobOK(vr)) return;
+    const cam = this.viewCam();
+    if (!cam) return;
+    const phase = this.walked / stride;
+    const ease = Math.min(1, Math.max(0, phase - 0.5)); // over the first step
+    const e = ease * ease * (3 - 2 * ease); // smooth
+    this.bobY = -this.data.bobHeight * e * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
+    cam.position.y = this.bobY;
+  },
+
+  // Stopped (or a jump): glide back to rest, then exactly rest.
+  settleBob: function (dt, vr) {
+    const cam = this.viewCam();
+    if (vr || !cam) return this.resetBob();
+    if (this.walking) return; // walking: bob() owns it
+    this.bobY *= Math.exp(-(dt || 16) / 70);
+    if (Math.abs(this.bobY) < 0.0005) return this.resetBob();
+    cam.position.y = this.bobY;
+  },
+
+  resetBob: function () {
+    this.bobY = 0;
+    const cam = this.viewCam();
+    if (cam) cam.position.y = 0;
   },
 
   // One foot down.
