@@ -214,6 +214,7 @@ function extract(file, bbox, opts) {
   const places = [];
   const ways = new Map(); // id -> { tags, refs }
   const rels = []; // every wanted relation (anywhere)
+  const touched = new Set(); // ids of all ways with a node in the area
   let storeReady = false;
   eachBlock(buf, (data) =>
     eachGroup(data, { nodes: true, ways: true, relations: true }, {
@@ -232,8 +233,13 @@ function extract(file, bbox, opts) {
           store.finish();
           storeReady = true;
         }
-        if (!(wantLine(t) || wantArea(t))) return;
-        if (refs.some((r) => store.get(r))) ways.set(id, { tags: t, refs: refs });
+        if (!refs.some((r) => store.get(r))) return;
+        // EVERY way touching the area is noted, tagged or not: the outlines
+        // of a multipolygon (the big rivers) usually carry no tags of their
+        // own — the relation does — so they would fail the filters below,
+        // and the relation would look as if it never reached the area.
+        touched.add(id);
+        if (wantLine(t) || wantArea(t)) ways.set(id, { tags: t, refs: refs });
       },
       relation(id, t, members) {
         if (wantRel(t)) rels.push({ id: id, tags: t, members: members });
@@ -244,7 +250,7 @@ function extract(file, bbox, opts) {
   log(`pass 1: ${store.size} nodes in the area, ${ways.size} ways touching it, ${rels.length} candidate relations`);
 
   // ---- pass 2: member ways of relations that reach into the area ----
-  const active = rels.filter((r) => r.members.some((m) => m.type === "way" && ways.has(m.ref)));
+  const active = rels.filter((r) => r.members.some((m) => m.type === "way" && touched.has(m.ref)));
   const needWays = new Set();
   active.forEach((r) =>
     r.members.forEach((m) => m.type === "way" && !ways.has(m.ref) && needWays.add(m.ref))
@@ -314,13 +320,18 @@ function extract(file, bbox, opts) {
     const g = geometry(w.refs);
     return g.every(Boolean) ? g : null;
   };
+  // A relation goes in only WHOLE: with a member missing, its rings cannot
+  // close properly and the renderer would bridge the gap with a straight
+  // chord (a wedge of water across the land).
+  let broken = 0;
   active.forEach((r) => {
     const members = r.members
       .filter((m) => m.type === "way")
-      .map((m) => ({ type: "way", ref: m.ref, role: m.role, geometry: memberGeom(m.ref) }))
-      .filter((m) => m.geometry);
-    if (members.length) elements.push({ type: "relation", id: r.id, tags: r.tags, members: members });
+      .map((m) => ({ type: "way", ref: m.ref, role: m.role, geometry: memberGeom(m.ref) }));
+    if (!members.length || members.some((m) => !m.geometry)) return broken++;
+    elements.push({ type: "relation", id: r.id, tags: r.tags, members: members });
   });
+  if (broken) log(`${broken} relations left out: incomplete in the extract`);
   log(`extracted ${elements.length} elements`);
   return { elements: elements };
 }

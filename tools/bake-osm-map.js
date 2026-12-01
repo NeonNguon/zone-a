@@ -381,6 +381,15 @@ async function main() {
     }
     return out;
   };
+  // Areas (water, parks): ONE <path> per polygon, so even-odd fill cuts
+  // only that polygon's own holes. Batched together, two overlapping
+  // features (a riverbank and the river polygon over the same reach) would
+  // cancel each other out into a hole.
+  const areas = (geoms, attrs) => {
+    let out = "";
+    geoms.forEach((g) => toD(g).forEach((d) => d && (out += `<path ${attrs} d="${d}"/>\n`)));
+    return out;
+  };
   const stroke = (s) =>
     `fill="none" stroke="${s.color}" stroke-width="${(s.width * k).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"`;
 
@@ -432,9 +441,9 @@ async function main() {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">\n` +
     `<!-- Zone B floor map: OpenStreetMap data (ODbL), drawn by tools/bake-osm-map.js -->\n` +
     `<g id="background"><rect width="${W}" height="${H}" fill="${STYLE.background}"/></g>\n` +
-    `<g id="water">\n${paths(layers.water, `fill="${STYLE.water.fill}" fill-rule="evenodd" stroke="none"`)}</g>\n` +
+    `<g id="water">\n${areas(layers.water, `fill="${STYLE.water.fill}" fill-rule="evenodd" stroke="none"`)}</g>\n` +
     `<g id="waterways">\n${paths(layers.waterRiver, stroke(STYLE.water.river))}${paths(layers.waterCanal, stroke(STYLE.water.canal))}</g>\n` +
-    `<g id="parks">\n${paths(layers.park, `fill="${STYLE.park.fill}" fill-rule="evenodd" stroke="none"`)}</g>\n` +
+    `<g id="parks">\n${areas(layers.park, `fill="${STYLE.park.fill}" fill-rule="evenodd" stroke="none"`)}</g>\n` +
     `<g id="roads-minor">\n${paths(layers.minor, stroke(R.minor))}</g>\n` +
     `<g id="roads-tertiary">\n${paths(layers.tertiary, stroke(R.tertiary))}</g>\n` +
     `<g id="roads-secondary">\n${paths(layers.secondary, stroke(R.secondary))}</g>\n` +
@@ -476,7 +485,7 @@ async function main() {
   // ---- sidecar: extent and points untouched ----
   const overviewMeta = await sharp(OUT_JPG).metadata();
   const sidecar = Object.assign({}, sc, {
-    source: "OpenStreetMap data (Overpass API), drawn by tools/bake-osm-map.js",
+    source: SOURCE === "overpass" ? "OpenStreetMap data (Overpass API), drawn by tools/bake-osm-map.js" : "OpenStreetMap data (Geofabrik extract), drawn by tools/bake-osm-map.js",
     attribution: "Map data from OpenStreetMap, available under the Open Database License",
     zoom: null,
     widthPx: W,
