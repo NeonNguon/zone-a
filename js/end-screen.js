@@ -175,6 +175,68 @@
     emit("endscreenhidden");
   }
 
+  // ---- on a screen: the page (#end-splash) ----------------------------------
+  // The start screen's look (index.html's .splash-screen rules), filled once
+  // from ZoneTexts.end, with the build stamp the start screen shows. Fades
+  // in and out over 1 s like the start screen; Esc closes it too.
+  const dom = {
+    el: null,
+    hideTimer: 0,
+    build: function () {
+      if (this.el) return this.el;
+      const el = document.getElementById("end-splash");
+      if (!el) return null;
+      const t = (window.ZoneTexts && ZoneTexts.end) || { title: "", blocks: [] };
+      document.getElementById("end-title").textContent = t.title;
+      const credits = document.getElementById("end-credits");
+      credits.innerHTML = "";
+      t.blocks.forEach(function (lines) {
+        const p = document.createElement("p");
+        lines.forEach(function (line, i) {
+          if (i) p.appendChild(document.createElement("br"));
+          p.appendChild(document.createTextNode(line));
+        });
+        credits.appendChild(p);
+      });
+      const stamp = document.getElementById("build-stamp");
+      document.getElementById("end-build").textContent = stamp ? stamp.textContent : "";
+      document.getElementById("end-back").addEventListener("click", function (e) {
+        e.currentTarget.blur();
+        EndScreen.close();
+      });
+      document.getElementById("end-restart").addEventListener("click", function () {
+        location.reload();
+      });
+      this.el = el;
+      return el;
+    },
+    show: function () {
+      const el = this.build();
+      if (!el) return;
+      clearTimeout(this.hideTimer);
+      el.scrollTop = 0;
+      el.style.display = "";
+      void el.offsetWidth; // so removing the class fades it in
+      el.classList.remove("dismissed");
+      document.getElementById("end-back").focus();
+    },
+    hide: function (instant) {
+      const el = this.el;
+      if (!el) return;
+      el.classList.add("dismissed");
+      clearTimeout(this.hideTimer);
+      if (instant) el.style.display = "none";
+      else
+        this.hideTimer = setTimeout(function () {
+          el.style.display = "none";
+        }, config.fadeMs + 100);
+    },
+  };
+  EndScreen.views.dom = dom;
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && isOpen && shown === "dom") EndScreen.close();
+  });
+
   // Into or out of the headset while open: the other mode's view, at once,
   // still over black.
   function onModeChange() {

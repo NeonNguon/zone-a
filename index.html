@@ -169,7 +169,9 @@
          then fades over 1 s (this transition) and goes display:none. The "?"
          button reopens it in help mode. Script at the end of <body>. -->
     <style>
-      #title-splash {
+      /* The start screen (#title-splash) and the end screen (#end-splash,
+         js/end-screen.js) share every rule here: .splash-screen. */
+      .splash-screen {
         position: fixed;
         inset: 0;
         z-index: 10000; /* above canvas AND the dev HUD */
@@ -194,13 +196,13 @@
         opacity: 1;
         transition: opacity 1s ease;
       }
-      #title-splash.dismissed {
+      .splash-screen.dismissed {
         opacity: 0;
         pointer-events: none; /* Enter VR reachable as soon as the fade starts */
       }
       /* margin:auto centres the content when it fits and lets it scroll from
          the top when it does not (justify-content:center would clip it). */
-      #title-splash .splash-inner {
+      .splash-screen .splash-inner {
         margin: auto 0;
         padding: 2.5rem 0;
         width: 100%;
@@ -208,7 +210,7 @@
         flex-direction: column;
         align-items: center;
       }
-      #title-splash h1 {
+      .splash-screen h1 {
         margin: 0;
         font-size: clamp(1.7rem, 5.5vw, 3.1rem);
         font-weight: 600;
@@ -216,7 +218,7 @@
         letter-spacing: 0.01em;
         max-width: 18em;
       }
-      #title-splash .subtitle {
+      .splash-screen .subtitle {
         margin: 1.4em 0 0;
         font-size: clamp(0.95rem, 2.8vw, 1.35rem);
         font-weight: 400;
@@ -224,7 +226,7 @@
         color: #c9c9c9;
         max-width: 32em;
       }
-      #title-splash .byline {
+      .splash-screen .byline {
         margin: 2.2em 0 0;
         font-size: clamp(0.8rem, 2.2vw, 1rem);
         font-weight: 400;
@@ -232,14 +234,14 @@
         color: #969696;
       }
       /* The build stamp: small and quiet, for whoever is checking it. */
-      #title-splash .build {
+      .splash-screen .build {
         margin: 1.2em 0 0;
         font-size: 0.72rem;
         letter-spacing: 0.06em;
         color: #7a7a7a;
       }
       /* Minimal loading indicator: one small pulsing dot (no spinner). */
-      #title-splash .loading-dot {
+      .splash-screen .loading-dot {
         margin: 0 auto 1.6rem;
         width: 7px;
         height: 7px;
@@ -251,7 +253,7 @@
         0%, 100% { opacity: 0.15; }
         50% { opacity: 1; }
       }
-      #title-splash.ready .loading-dot { display: none; }
+      .splash-screen.ready .loading-dot { display: none; }
       /* Controls block (filled from ZoneTexts.controls by the gate script). */
       #splash-controls {
         margin: 2.4em 0 0;
@@ -289,19 +291,19 @@
         text-align: center;
       }
       /* Entry buttons. */
-      #title-splash .splash-buttons {
+      .splash-screen .splash-buttons {
         margin-top: 2.4em;
         display: flex;
         flex-direction: column;
         align-items: center;
       }
-      #title-splash .splash-buttons .row {
+      .splash-screen .splash-buttons .row {
         display: flex;
         flex-wrap: wrap;
         gap: 0.8rem;
         justify-content: center;
       }
-      #title-splash button {
+      .splash-screen button {
         font: 600 1rem Roboto, Helvetica, Arial, sans-serif;
         letter-spacing: 0.02em;
         padding: 0.85em 1.8em;
@@ -312,19 +314,19 @@
         cursor: pointer;
         transition: opacity 0.3s ease, background 0.2s ease;
       }
-      #title-splash button.primary { background: #f4f4f4; color: #0a0a0a; }
-      #title-splash button:hover:not(:disabled) { background: #ffffff; color: #0a0a0a; }
-      #title-splash button:disabled { opacity: 0.3; cursor: default; }
-      #title-splash button[hidden] { display: none; }
+      .splash-screen button.primary { background: #f4f4f4; color: #0a0a0a; }
+      .splash-screen button:hover:not(:disabled) { background: #ffffff; color: #0a0a0a; }
+      .splash-screen button:disabled { opacity: 0.3; cursor: default; }
+      .splash-screen button[hidden] { display: none; }
       /* The two ways in: large, each with one quiet line under its label. */
-      #title-splash .choices {
+      .splash-screen .choices {
         display: flex;
         flex-wrap: wrap;
         gap: 0.9rem;
         justify-content: center;
       }
-      #title-splash .choices[hidden] { display: none; }
-      #title-splash button.choice {
+      .splash-screen .choices[hidden] { display: none; }
+      .splash-screen button.choice {
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -334,11 +336,11 @@
         padding: 1.05em 1.4em 1.1em;
         border-radius: 18px;
       }
-      #title-splash button.choice .label {
+      .splash-screen button.choice .label {
         font-size: 1.2rem;
         font-weight: 600;
       }
-      #title-splash button.choice .sub {
+      .splash-screen button.choice .sub {
         font-size: 0.82rem;
         font-weight: 400;
         line-height: 1.4;
@@ -346,22 +348,33 @@
         opacity: 0.8;
       }
       /* Where to see it: only where immersive VR is supported. */
-      #title-splash .where {
+      .splash-screen .where {
         display: inline-flex;
         margin: 0 0 1.1rem;
         padding: 3px;
         border: 1px solid rgba(244, 244, 244, 0.45);
         border-radius: 999px;
       }
-      #title-splash .where[hidden] { display: none; }
-      #title-splash .where button {
+      .splash-screen .where[hidden] { display: none; }
+      .splash-screen .where button {
         border: 0;
         padding: 0.55em 1.3em;
         font-size: 0.9rem;
         font-weight: 500;
         color: #c9c9c9;
       }
-      #title-splash .where button[aria-pressed="true"] {
+      /* The end screen's credits: quieter than the title, roomy lines,
+         one paragraph per block (the page scrolls when the window is short). */
+      .splash-screen .end-credits {
+        margin: 2.2em 0 0;
+        max-width: 40em;
+        font-size: clamp(0.9rem, 2.3vw, 1.05rem);
+        line-height: 1.65;
+        color: #c9c9c9;
+      }
+      .splash-screen .end-credits p { margin: 0 0 1.4em; }
+      .splash-screen .end-credits p:last-child { margin-bottom: 0; }
+      .splash-screen .where button[aria-pressed="true"] {
         background: #f4f4f4;
         color: #0a0a0a;
       }
@@ -410,7 +423,7 @@
     <!-- Start screen (styles in <head>): the exhibition title card, the
          controls and the entry buttons. First in <body> so it paints before
          the canvas. -->
-    <div id="title-splash">
+    <div id="title-splash" class="splash-screen">
       <div class="splash-inner">
       <h1>New Topographies of Memory and&nbsp;Chance</h1>
       <p class="subtitle">
@@ -444,6 +457,24 @@
           <button id="splash-help-tour" type="button" hidden>Start guided tour</button>
         </div>
       </div>
+      </div>
+    </div>
+    <!-- The END SCREEN: "Thank You For Visiting" and the credits, opened by
+         the foyer's End terminal (js/end-screen.js fills it from
+         ZoneTexts.end). The start screen's look: the same .splash-screen
+         rules. Hidden until then. -->
+    <div id="end-splash" class="splash-screen dismissed" style="display: none"
+         role="dialog" aria-label="Thank you for visiting">
+      <div class="splash-inner">
+        <h1 id="end-title"></h1>
+        <div class="end-credits" id="end-credits"></div>
+        <p class="build" id="end-build"></p>
+        <div class="splash-buttons">
+          <div class="row">
+            <button id="end-back" class="primary" type="button">Back to exhibition</button>
+            <button id="end-restart" type="button">Start again</button>
+          </div>
+        </div>
       </div>
     </div>
     <!-- Reopens the start screen as help (see the gate script at the end). -->
