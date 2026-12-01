@@ -11,10 +11,14 @@
 //   - SLOW SHIMMER: faint bands drift down through it, like dust in light.
 // A soft pool of the same light on the floor where each lands.
 //
-// THE LIGHT ADDS. While the shafts are on, the map itself is dimmed
-// (`roomDim`: its tiles' colour scaled down — the floor is unlit, so this is
-// the room's "ambient"), and beams and pools are drawn ADDITIVELY on top, so
-// a pool brings the map back up towards full brightness: it reads as lit.
+// THE LIGHT LIFTS, IT NEVER BLOWS OUT. While the shafts are on, the map is
+// dimmed (`roomDim`: its tiles' colour scaled down — the floor is unlit, so
+// this is the room's "ambient"). A pool MULTIPLIES the floor back up
+// (blend: dst x (1 + lift)), so the map's lines keep their contrast in the
+// light, and at `pool` 1 its centre lifts the map exactly back to its
+// undimmed brightness and no further. The beams are SCREEN-blended
+// (src + dst x (1 - src)): they glow against the dark but can never push the
+// floor past white, and brighten it less the brighter it already is.
 //
 // THE SPHERES AND THE AIR CATCH IT. Nothing here is a real light (five
 // spotlights and lit materials would cost the Quest dearly). Instead, every
@@ -40,7 +44,9 @@
 //   enabled    false = no shafts, no dimming (the off switch)
 //   count      how many (up to 8)       seed     another scatter
 //   intensity  the beams in the air     color    the light's colour
-//   pool       light a floor pool adds  roomDim  the map's brightness (1 = none)
+//   pool       how far a pool lifts the dimmed map back up: 1 = exactly to
+//              its undimmed brightness (never brighter), 0 = no pools
+//   roomDim    the map's brightness while the shafts are on (1 = none)
 //   sphereLight  how much a lit sphere brightens (0 = spheres ignore beams)
 //   tilt / tiltSway        degrees from vertical, and its swing
 //   azimuth / azimuthSpread / azimuthSway   lean direction, per-beam spread, swing
@@ -57,7 +63,7 @@ AFRAME.registerComponent("map-shafts", {
     seed: { type: "int", default: 7 },
     intensity: { type: "number", default: 0.12 },
     color: { type: "color", default: "#fff3d6" },
-    pool: { type: "number", default: 0.4 },
+    pool: { type: "number", default: 0.9 },
     roomDim: { type: "number", default: 0.55 },
     sphereLight: { type: "number", default: 1.0 },
     tilt: { type: "number", default: 18 },
@@ -159,19 +165,26 @@ AFRAME.registerComponent("map-shafts", {
           float shimmer = 1.0 - uShimmer * bands;
           float a = uIntensity * uFade * sides * ends * shimmer;
           if (a < 0.002) discard;
-          gl_FragColor = vec4(uColor, a);
+          gl_FragColor = vec4(uColor * a, 1.0); // screen-blended: see header
         }
       `,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      // SCREEN: src + dst x (1 - src) — never past white.
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcColorFactor,
     });
 
     const poolGeo = new THREE.CircleGeometry(1, 48);
     poolGeo.rotateX(-Math.PI / 2);
     const poolMat = new THREE.ShaderMaterial({
-      uniforms: Object.assign({}, common, { uPool: { value: d.pool } }),
+      // The lift that brings roomDim back to 1, scaled by `pool`.
+      uniforms: Object.assign({}, common, {
+        uLift: { value: d.pool * (1 / Math.max(0.05, d.roomDim) - 1) },
+      }),
       vertexShader: `
         varying vec2 vUv;
         void main() {
@@ -180,20 +193,28 @@ AFRAME.registerComponent("map-shafts", {
         }
       `,
       fragmentShader: `
-        uniform float uFade, uPool;
+        uniform float uFade, uLift;
         uniform vec3 uColor;
         varying vec2 vUv;
         void main() {
           float r = length(vUv);
           float a = 1.0 - smoothstep(0.0, 1.0, r);
-          a = a * a * uPool * uFade;
+          a = a * a * uLift * uFade;
           if (a < 0.002) discard;
-          gl_FragColor = vec4(uColor, a);
+          // Multiplied onto the floor: dst x (1 + colour x a). The colour is
+          // normalised to its brightest channel so white light lifts by
+          // exactly a and a warm one tints without lifting further.
+          vec3 c = uColor / max(uColor.r, max(uColor.g, uColor.b));
+          gl_FragColor = vec4(c * a, 1.0);
         }
       `,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      // MULTIPLY-UP: src x dst + dst = dst x (1 + src).
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.DstColorFactor,
+      blendDst: THREE.OneFactor,
     });
 
     this.group = new THREE.Group();
