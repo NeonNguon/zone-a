@@ -1,5 +1,5 @@
 {
-  "source": "OpenStreetMap data (Overpass API), drawn by tools/bake-osm-map.js",
+  "source": "OpenStreetMap data (Geofabrik extract), drawn by tools/bake-osm-map.js",
   "attribution": "Map data from OpenStreetMap, available under the Open Database License",
   "zoom": null,
   "widthPx": 4862,
