@@ -1,14 +1,14 @@
 [
-  { "text": "Sông Sài Gòn", "lat": 10.7830, "lon": 106.7140, "size": 0.22, "rotation": -60, "kind": "river" },
+  { "text": "Sông Sài Gòn", "size": 0.16, "kind": "river", "path": [[10.7675,106.70919], [10.76605,106.71042], [10.76448,106.71165], [10.76339,106.71288], [10.76278,106.71412], [10.76212,106.71535], [10.76151,106.71658], [10.76079,106.71781], [10.76037,106.71904], [10.75988,106.72027], [10.75952,106.7215], [10.75934,106.72273], [10.75928,106.72396], [10.75928,106.72519], [10.75928,106.72642], [10.75952,106.72765], [10.7597,106.72888], [10.76,106.73011], [10.76091,106.73134]] },
   { "text": "Quận 1", "lat": 10.7769, "lon": 106.7009, "size": 0.2, "rotation": 0, "kind": "district" },
   { "text": "Quận 3", "lat": 10.7843, "lon": 106.6844, "size": 0.2, "rotation": 0, "kind": "district" },
   { "text": "Quận 4", "lat": 10.7578, "lon": 106.7013, "size": 0.2, "rotation": 0, "kind": "district" },
   { "text": "Quận 7", "lat": 10.7375, "lon": 106.7218, "size": 0.2, "rotation": 0, "kind": "district" },
   { "text": "Bình Thạnh", "lat": 10.8106, "lon": 106.7091, "size": 0.2, "rotation": 0, "kind": "district" },
-  { "text": "Thủ Thiêm", "lat": 10.7780, "lon": 106.7270, "size": 0.2, "rotation": 0, "kind": "district" },
-  { "text": "Nhà Bè", "lat": 10.6950, "lon": 106.7410, "size": 0.2, "rotation": 0, "kind": "district" },
-  { "text": "Võ Văn Kiệt", "lat": 10.7525, "lon": 106.6800, "size": 0.12, "rotation": -5, "kind": "street" },
-  { "text": "Nguyễn Văn Linh", "lat": 10.7295, "lon": 106.7000, "size": 0.12, "rotation": 0, "kind": "street" },
-  { "text": "Nguyễn Hữu Thọ", "lat": 10.7100, "lon": 106.7020, "size": 0.12, "rotation": 90, "kind": "street" },
-  { "text": "Điện Biên Phủ", "lat": 10.7950, "lon": 106.7000, "size": 0.12, "rotation": -20, "kind": "street" }
+  { "text": "Thủ Thiêm", "lat": 10.778, "lon": 106.727, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Nhà Bè", "lat": 10.695, "lon": 106.741, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Võ Văn Kiệt", "lat": 10.7525, "lon": 106.68, "size": 0.12, "rotation": -5, "kind": "street" },
+  { "text": "Nguyễn Văn Linh", "lat": 10.7295, "lon": 106.7, "size": 0.12, "rotation": 0, "kind": "street" },
+  { "text": "Nguyễn Hữu Thọ", "lat": 10.71353, "lon": 106.70714, "size": 0.12, "rotation": 56, "kind": "street" },
+  { "text": "Điện Biên Phủ", "lat": 10.795, "lon": 106.7, "size": 0.12, "rotation": -20, "kind": "street" }
 ]

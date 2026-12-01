@@ -413,9 +413,57 @@ async function main() {
   const L = STYLE.labels;
   const labelData = fs.existsSync(LABELS) ? JSON.parse(fs.readFileSync(LABELS, "utf8")) : [];
   let labelSvg = "";
+  // A label with a `path` ([[lat, lon], ...], e.g. a river's centreline)
+  // is set ALONG it: each letter centred on the line and turned to its
+  // direction there (the tangent taken over a letter's width, so a kinked
+  // line still gives a smooth turn). Centred on the path's length; read
+  // west to east whichever way the points run.
+  const alongPath = (lb, kind, sizePx, lift) => {
+    let pts = lb.path.map((p) => px(p[1], p[0]));
+    if (pts[pts.length - 1][0] < pts[0][0]) pts = pts.reverse();
+    const cum = [0];
+    for (let j = 1; j < pts.length; j++) cum.push(cum[j - 1] + Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]));
+    const total = cum[cum.length - 1];
+    const at = (s) => {
+      s = Math.max(0, Math.min(total, s));
+      let j = 1;
+      while (j < pts.length - 1 && cum[j] < s) j++;
+      const t = (s - cum[j - 1]) / (cum[j] - cum[j - 1] || 1);
+      return [pts[j - 1][0] + t * (pts[j][0] - pts[j - 1][0]), pts[j - 1][1] + t * (pts[j][1] - pts[j - 1][1])];
+    };
+    const f = font(L.font);
+    const glyphs = f.stringToGlyphs(lb.text.normalize("NFC"));
+    const scale = sizePx / f.unitsPerEm;
+    const gap = kind.tracking * sizePx;
+    const adv = glyphs.map((g) => g.advanceWidth * scale);
+    const width = adv.reduce((a, b) => a + b, 0) + gap * (glyphs.length - 1);
+    if (width > total) console.warn(`  label "${lb.text}": ${(width / pxPerM).toFixed(2)} m long, path only ${(total / pxPerM).toFixed(2)} m`);
+    let s = (total - width) / 2;
+    let d = "";
+    glyphs.forEach((g, j) => {
+      const mid = s + adv[j] / 2;
+      const [x, y] = at(mid);
+      const a = at(mid - sizePx / 2);
+      const b = at(mid + sizePx / 2);
+      const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      d +=
+        `<path transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)}) translate(0 ${lift.toFixed(1)})" ` +
+        `d="${g.getPath(-adv[j] / 2, 0, sizePx).toPathData(2)}"/>`;
+      s += adv[j] + gap;
+    });
+    return d;
+  };
   labelData.forEach((lb, i) => {
     const kind = L[lb.kind] || L.street;
     const sizePx = (lb.size * pxPerM) / L.capRatio;
+    if (lb.path) {
+      const lift = (lb.size * pxPerM) / 2;
+      labelSvg +=
+        `<g id="label-${i + 1}" data-text="${lb.text.replace(/"/g, "&quot;")}" fill="${kind.color}">` +
+        alongPath(lb, kind, sizePx, lift) +
+        `</g>\n`;
+      return;
+    }
     const t = textPath(lb.text, font(L.font), sizePx, kind.tracking);
     const [x, y] = px(lb.lon, lb.lat);
     // Centred on the point: the path's baseline is y 0, so lift by half the
