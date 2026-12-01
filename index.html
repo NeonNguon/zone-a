@@ -137,6 +137,10 @@
     <!-- The feel of walking: footsteps (desktop + VR), a subtle head bob
          (desktop only, never in VR). On #rig. See js/walk-feel.js. -->
     <script src="js/walk-feel.js?v=20261201-0818"></script>
+    <!-- VR comfort vignette: a soft dark tunnel at the edges of the view
+         while stick walking / smooth turning (VR only). On #camera. See
+         js/comfort-vignette.js. -->
+    <script src="js/comfort-vignette.js?v=20261201-0818"></script>
     <!-- The foyer's End terminal: shown once all three works are visited. -->
     <script src="js/end-terminal.js?v=20261201-0818"></script>
     <script src="js/tour.js?v=20261201-0818"></script>
@@ -2142,6 +2146,7 @@
           camera="near: 0.1"
           look-controls
           wasd-controls="acceleration: 28"
+          comfort-vignette
           position="0 1.6 0"
           transition-glitch
         ></a-entity>
@@ -2172,8 +2177,9 @@
           smooth-locomotion
         ></a-entity>
       </a-entity>
-      <!-- (Comfort vignette would go here later: darken the view edges while
-           smooth-locomotion is actively moving. Not added yet.) -->
+      <!-- COMFORT VIGNETTE: comfort-vignette on #camera above — while the
+           sticks move the visitor (walking, or smooth turning), the edges of
+           the view darken to a soft tunnel; VR only. -->
     </a-scene>
 
     <!-- Desktop focus overlay DOM. Lives OUTSIDE <a-scene>: plain HTML/CSS
