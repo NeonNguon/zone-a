@@ -28,13 +28,24 @@
 //   fadeMs       1000  the fade to black and back, and the page's own fade
 //   audioFadeMs  1500  sound out on opening
 //   audioBackMs  1000  sound back on closing
-//   (the VR panel's: see js/end-screen.js's views.vr)
+//   vrDistance   2.2   m: the headset panel, ahead of the eyes
+//   vrWidth      1.7   m: its width (its height follows the text)
+//   vrResolution 1200  canvas px per metre
+//   vrTitleSize  0.085 m, vrBodySize 0.04 m: type sizes
+//   vrLineHeight 1.5   x the type size
 // ================================================================
 (function () {
   const config = {
     fadeMs: 1000,
     audioFadeMs: 1500,
     audioBackMs: 1000,
+    // The headset's panel (views.vr). Sizes in metres, in the world.
+    vrDistance: 2.2, // ahead of the eyes
+    vrWidth: 1.7, // the panel's width
+    vrResolution: 1200, // canvas pixels per metre (legibility on the Quest)
+    vrTitleSize: 0.085, // the title's type size
+    vrBodySize: 0.04, // the credits' type size
+    vrLineHeight: 1.5, // line spacing, x the type size
   };
 
   let isOpen = false;
@@ -236,6 +247,200 @@
   window.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && isOpen && shown === "dom") EndScreen.close();
   });
+
+  // ---- in the headset: the panel ---------------------------------------------
+  // Placed ONCE at open, vrDistance ahead at eye height, facing the visitor,
+  // WORLD-FIXED. The rest stays black: the panel, its buttons, and both
+  // controllers with their lasers are drawn over ScreenFade's quad
+  // (FocusStage.onTop, renderOrder above ScreenFade.ORDER, depth off), and
+  // the fade stays at full black behind them. All the text is one canvas
+  // (the info terminals' drawing: the system font stack, wrapped), sized to
+  // fit: no scrolling, no pages. Two FocusStage pill buttons below, each
+  // with a larger invisible hit area; while it is open both lasers can hit
+  // only those (`.end-clickable`), so a trigger on the empty black does
+  // nothing. Everything is put back on hide.
+  const VR_CLASS = "end-clickable";
+  const HANDS = ["rightHand", "leftHand"];
+  const ORDER = { backing: 10010, text: 10011, control: 10012, hands: 10020 };
+
+  const vr = {
+    root: null,
+    restores: [],
+    disposables: [],
+    savedRays: [],
+
+    // The whole text as one canvas plane: { el, height } (metres).
+    textPanel: function () {
+      const c = config;
+      const ui = FocusStage.ui;
+      const t = (window.ZoneTexts && ZoneTexts.end) || { title: "", blocks: [] };
+      const px = c.vrResolution;
+      const pad = 0.1 * px;
+      const W = Math.round(c.vrWidth * px);
+      const inner = W - 2 * pad;
+      const titlePx = Math.round(c.vrTitleSize * px);
+      const bodyPx = Math.round(c.vrBodySize * px);
+      const bodyLH = Math.round(bodyPx * c.vrLineHeight);
+      const gap = Math.round(bodyPx * 0.9); // between blocks
+      const m = document.createElement("canvas").getContext("2d");
+      m.font = "600 " + titlePx + "px " + ui.FONT;
+      const titleLines = ui.wrap(m, t.title, inner);
+      m.font = "400 " + bodyPx + "px " + ui.FONT;
+      const blocks = t.blocks.map(function (lines) {
+        let out = [];
+        lines.forEach(function (l) {
+          out = out.concat(ui.wrap(m, l, inner));
+        });
+        return out;
+      });
+      const titleLH = Math.round(titlePx * 1.25);
+      let H = pad + titleLines.length * titleLH + Math.round(bodyPx * 1.2);
+      blocks.forEach(function (b, i) {
+        H += b.length * bodyLH + (i ? gap : 0);
+      });
+      H = Math.round(H + pad);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      ui.roundRect(ctx, 0, 0, W, H, 0.04 * px);
+      ctx.fillStyle = "rgba(14, 14, 14, 0.96)";
+      ctx.fill();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      let y = pad;
+      ctx.fillStyle = "#f4f4f4";
+      ctx.font = "600 " + titlePx + "px " + ui.FONT;
+      titleLines.forEach(function (l) {
+        y += titleLH;
+        ctx.fillText(l, W / 2, y - titleLH * 0.2);
+      });
+      y += Math.round(bodyPx * 1.2);
+      ctx.fillStyle = "#c9c9c9";
+      ctx.font = "400 " + bodyPx + "px " + ui.FONT;
+      blocks.forEach(function (b, i) {
+        if (i) y += gap;
+        b.forEach(function (l) {
+          y += bodyLH;
+          ctx.fillText(l, W / 2, y - bodyLH * 0.28);
+        });
+      });
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const r = scene().renderer;
+      if (r) tex.anisotropy = r.capabilities.getMaxAnisotropy();
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, fog: false });
+      const geo = new THREE.PlaneGeometry(W / px, H / px);
+      const el = document.createElement("a-entity");
+      el.setObject3D("mesh", new THREE.Mesh(geo, mat));
+      this.disposables.push({
+        dispose: function () {
+          tex.dispose();
+          mat.dispose();
+          geo.dispose();
+        },
+      });
+      return { el: el, height: H / px };
+    },
+
+    // A FocusStage pill button, scaled for the distance, with a larger
+    // invisible hit area behind it that does the same thing.
+    button: function (label, onClick, x, y, s) {
+      const ui = FocusStage.ui;
+      const BW = 0.5;
+      const BH = 0.11;
+      const holder = document.createElement("a-entity");
+      holder.setAttribute("position", x + " " + y + " 0.01");
+      holder.setAttribute("scale", s + " " + s + " " + s);
+      const b = ui.button(BW, BH, label, onClick);
+      b.el.classList.add(VR_CLASS);
+      holder.appendChild(b.el);
+      const hit = document.createElement("a-plane");
+      hit.setAttribute("width", BW * 1.25);
+      hit.setAttribute("height", BH * 2);
+      hit.setAttribute("position", "0 0 -0.005");
+      hit.setAttribute("material", "visible: false");
+      hit.setAttribute("class", VR_CLASS);
+      hit.addEventListener("click", onClick);
+      holder.appendChild(hit);
+      this.disposables.push(b);
+      this.restores.push(FocusStage.onTop(b.el, ORDER.control));
+      return holder;
+    },
+
+    show: function () {
+      if (this.root || !window.FocusStage) return;
+      const c = config;
+      const sceneEl = scene();
+      const camEl = document.getElementById("camera");
+      if (!sceneEl || !camEl) return;
+
+      const root = document.createElement("a-entity");
+      root.setAttribute("class", "end-screen-panel");
+      const text = this.textPanel();
+      root.appendChild(text.el);
+      this.restores.push(FocusStage.onTop(text.el, ORDER.text));
+
+      // The buttons: the same apparent size as the focus views' at 1.8 m.
+      const s = c.vrDistance / FocusStage.REF_DISTANCE;
+      const by = -text.height / 2 - 0.1 * s;
+      const half = (0.5 * s) / 2 + 0.03;
+      root.appendChild(this.button("Back to exhibition", function () {
+        EndScreen.close();
+      }, -half, by, s));
+      root.appendChild(this.button("Leave VR", function () {
+        sceneEl.exitVR();
+      }, half, by, s));
+
+      // Where: vrDistance ahead along the head's yaw, the panel's middle at
+      // eye height, turned to face the eyes. Once: it stays put.
+      camEl.object3D.updateMatrixWorld(true);
+      const p = camEl.object3D.getWorldPosition(new THREE.Vector3());
+      const q = camEl.object3D.getWorldQuaternion(new THREE.Quaternion());
+      const yaw = new THREE.Euler().setFromQuaternion(q, "YXZ").y;
+      root.object3D.position.set(
+        p.x - Math.sin(yaw) * c.vrDistance,
+        p.y,
+        p.z - Math.cos(yaw) * c.vrDistance
+      );
+      root.object3D.rotation.set(0, yaw, 0);
+      sceneEl.appendChild(root);
+      this.root = root;
+
+      // The lasers: only the panel's buttons, and drawn over the black.
+      this.savedRays = [];
+      HANDS.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el || !el.components || !el.components.raycaster) return;
+        this.savedRays.push({ el: el, objects: el.getAttribute("raycaster").objects });
+        el.setAttribute("raycaster", "objects", "." + VR_CLASS);
+        this.restores.push(FocusStage.onTop(el, ORDER.hands));
+      });
+      FocusStage.refreshSoon();
+    },
+
+    hide: function () {
+      if (!this.root) return;
+      this.restores.reverse().forEach(function (r) {
+        r();
+      });
+      this.restores = [];
+      this.savedRays.forEach(function (r) {
+        r.el.setAttribute("raycaster", "objects", r.objects);
+      });
+      this.savedRays = [];
+      if (this.root.parentNode) this.root.parentNode.removeChild(this.root);
+      this.root = null;
+      this.disposables.forEach(function (d) {
+        d.dispose();
+      });
+      this.disposables = [];
+      if (window.FocusStage) FocusStage.refreshSoon();
+    },
+  };
+  EndScreen.views.vr = vr;
 
   // Into or out of the headset while open: the other mode's view, at once,
   // still over black.
