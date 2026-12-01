@@ -75,44 +75,44 @@ const opentype = require("opentype.js");
 // --tile so the map looks the same at 2048 or 4096.
 // ================================================================
 const STYLE = {
-  background: "#f3efe6", // warm off-white paper
+  background: "#efefef", // off-white paper, neutral grey
 
   water: {
-    fill: "#c8d1d3", // pale, desaturated blue-grey
-    river: { color: "#c8d1d3", width: 7 }, // waterway=river lines (where no polygon)
-    canal: { color: "#c8d1d3", width: 3.5 },
+    fill: "#c4c4c4", // pale grey, a step darker than the minor roads (no hue to tell it apart)
+    river: { color: "#c4c4c4", width: 7 }, // waterway=river lines (where no polygon)
+    canal: { color: "#c4c4c4", width: 3.5 },
   },
 
-  park: { fill: "#e9e8dd" }, // very subtle: barely off the paper
+  park: { fill: "#e7e7e7" }, // very subtle: barely off the paper
 
   // aeroway=runway: Tan Son Nhat's strips, ~45 m wide in reality (~8 px at
-  // this scale); a quiet warm grey under the roads, square-ended.
-  runway: { color: "#d6cec1", width: 9 },
+  // this scale); a quiet grey under the roads, square-ended.
+  runway: { color: "#dadada", width: 9 },
 
-  // Roads: warm grey, DARKER than the paper; three clearly distinct weights.
+  // Roads: neutral grey, DARKER than the paper; three clearly distinct weights.
   roads: {
-    minor: { color: "#d2c9bb", width: 2.2 }, // hairlines (>= 2 px, survive mipmaps)
-    tertiary: { color: "#bdb2a2", width: 4.2 },
-    secondary: { color: "#b0a492", width: 4.8 },
-    major: { color: "#93877a", width: 8.5 }, // primary, trunk, motorway
-    majorLink: { color: "#93877a", width: 4.5 }, // their _link ramps
+    minor: { color: "#cacaca", width: 2.2 }, // hairlines (>= 2 px, survive mipmaps)
+    tertiary: { color: "#b3b3b3", width: 4.2 },
+    secondary: { color: "#a5a5a5", width: 4.8 },
+    major: { color: "#898989", width: 8.5 }, // primary, trunk, motorway
+    majorLink: { color: "#898989", width: 4.5 }, // their _link ramps
   },
 
   labels: {
     font: "fonts/BeVietnamPro-Medium.ttf",
     capRatio: 0.7, // cap height / font size of the face
-    river: { color: "#3f5a63", tracking: 0.28 }, // dark blue-grey; tracking: extra spacing, x font size
-    district: { color: "#2f2a25", tracking: 0.22 }, // warm near-black, the strongest level
-    street: { color: "#4a433b", tracking: 0.12 }, // dark warm grey, one step quieter
-    place: { color: "#2f2a25", tracking: 0.12 }, // landmarks (the airport), beneath their icon
-    icon: { color: "#2f2a25" }, // label icons (ICONS below)
+    river: { color: "#565656", tracking: 0.28 }, // dark grey; tracking: extra spacing, x font size
+    district: { color: "#2b2b2b", tracking: 0.22 }, // near-black, the strongest level
+    street: { color: "#444444", tracking: 0.12 }, // dark grey, one step quieter
+    place: { color: "#2b2b2b", tracking: 0.12 }, // landmarks (the airport), beneath their icon
+    icon: { color: "#2b2b2b" }, // label icons (ICONS below)
   },
 
   attribution: {
     text: "Map data from OpenStreetMap (ODbL)",
     font: "fonts/BeVietnamPro-Regular.ttf",
     size: 0.06, // letter height on the floor, metres
-    color: "#857c70",
+    color: "#7d7d7d",
     margin: 0.12, // metres in from the near (south) edge
   },
 
