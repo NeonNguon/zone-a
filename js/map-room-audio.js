@@ -38,6 +38,15 @@ AFRAME.registerComponent("map-room-audio", {
   },
 
   init: function () {
+    // TEMPORARY DEBUG SWITCH (remove after the VR bisect): ?nomapsound turns
+    // the whole component off — no gesture listeners, no tick work.
+    this.debugOff = /[?&]nomapsound(?![a-z])/.test(location.search);
+    if (this.debugOff) {
+      console.log("[map room audio] off (?nomapsound)");
+      this.dropGesture = function () {};
+      this.onVisibility = function () {};
+      return;
+    }
     this.built = false;
     this.open = false; // is the map room showing
     this.gestured = false;
@@ -107,7 +116,7 @@ AFRAME.registerComponent("map-room-audio", {
   },
 
   tick: function () {
-    if (!this.data.enabled) return;
+    if (this.debugOff || !this.data.enabled) return;
     const want = this.inRoom();
     if (want && !this.built) {
       if (!this.gestured || !this.build()) return;
