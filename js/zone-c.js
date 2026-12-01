@@ -50,6 +50,8 @@ const POSTER_URL = "video/thumbnail.jpg";
 // Capped at 1.5: past that a loudly-mixed soundtrack would start to distort.
 const ZONE_C_VOLUMES = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
 const ZONE_C_VOLUME_KEY = "zone-a:cinema-volume";
+// The visitor's subtitles on / off, remembered on the device ("off" = off).
+const ZONE_C_SUBS_KEY = "zone-a:cinema-subtitles";
 
 // How the film's WebXR layer sits against the scene (see tryCreateXRLayer):
 // UNDER it, seen through a transparent window the screen cuts in the scene
@@ -83,6 +85,10 @@ AFRAME.registerComponent("zone-c-root", {
     controlsScale: { type: "number", default: 1 },
     controlsFadeDelay: { type: "number", default: 4000 }, // ms
     audioFade: { type: "number", default: 1.5 }, // m, outside the room
+    // SUBTITLES (WebVTT, timed to the film; see buildSubtitles). "" = none.
+    subtitles: { type: "string", default: "video/go-east-young-man.en.vtt" },
+    subtitleSize: { type: "number", default: 0.34 }, // type size, metres
+    subtitleBottom: { type: "number", default: 0.07 }, // lift off the screen's bottom, x its height
     // Once this many seconds of the film have actually PLAYED (seeking does
     // not count; the total, over any number of sittings), the scene gets
     // `zonecfilmwatched` — once. The cinema's guide waits on it for his last
@@ -124,6 +130,7 @@ AFRAME.registerComponent("zone-c-root", {
     this.buildVideo();
     this.build();
     this.buildControls();
+    this.buildSubtitles();
 
     // First click on the screen is THE user gesture that unlocks playback
     // (Quest/mobile refuse programmatic play before one). Desktop mouse and
@@ -238,6 +245,7 @@ AFRAME.registerComponent("zone-c-root", {
     this.screenEl.setAttribute("position", `0 ${centerY} 0`);
 
     if (this.stripEl) this.layoutControls();
+    this.placeSubtitles();
   },
 
   // ================================================================
@@ -359,8 +367,24 @@ AFRAME.registerComponent("zone-c-root", {
     });
     this.updateVolumeUI();
 
-    // --- Pass 2 placeholder: fullscreen button will live here -------------
-    this.fsSlot = plane(strip, 0.6, 0.6, flat("#1d1d1d", 0.25));
+    // --- CC: subtitles on / off (in the slot once kept for fullscreen) ------
+    // Its label is a tiny canvas ("CC"), bright when on, dim when off.
+    this.fsSlot = plane(strip, 0.6, 0.6, flat("#1d1d1d", 0.9));
+    this.ccCanvas = document.createElement("canvas");
+    this.ccCanvas.width = 256;
+    this.ccCanvas.height = 128;
+    this.ccTex = new THREE.CanvasTexture(this.ccCanvas);
+    this.ccTex.colorSpace = THREE.SRGBColorSpace;
+    const ccLabel = document.createElement("a-entity");
+    ccLabel.setAttribute("position", "0 0 0.01");
+    ccLabel.setObject3D(
+      "mesh",
+      new THREE.Mesh(
+        new THREE.PlaneGeometry(0.44, 0.22),
+        new THREE.MeshBasicMaterial({ map: this.ccTex, transparent: true, fog: false, toneMapped: false })
+      )
+    );
+    this.fsSlot.appendChild(ccLabel);
 
     // Hit targets that gain/lose the `clickable` class with strip visibility,
     // so a faded-out strip stops catching raycasts entirely.
@@ -370,6 +394,7 @@ AFRAME.registerComponent("zone-c-root", {
       this.trackHit,
       this.volDownBtn,
       this.volUpBtn,
+      this.fsSlot,
     ];
 
     // Hover bookkeeping: while any pointer rests ON the strip it never fades.
@@ -404,6 +429,12 @@ AFRAME.registerComponent("zone-c-root", {
     this.onVolUp = () => this.changeVolume(1);
     this.volDownBtn.addEventListener("click", this.onVolDown);
     this.volUpBtn.addEventListener("click", this.onVolUp);
+
+    this.onCCClick = () => {
+      this.activity();
+      this.setSubtitles(!this.subsOn);
+    };
+    this.fsSlot.addEventListener("click", this.onCCClick);
 
     // Seek: press starts a scrub (and seeks immediately); tick() follows the
     // pointer while held; release anywhere ends it. mousedown/mouseup come
@@ -570,6 +601,7 @@ AFRAME.registerComponent("zone-c-root", {
   // --- per-frame: fade animation, idle timeout, scrub follow, progress ----
   tick: function (time, dt) {
     this.now = time;
+    this.updateSubtitles();
     this.updateAudioGain(); // the room fade follows the visitor (cheap; change-guarded)
 
     if (this.usingLayer) {
@@ -1202,6 +1234,209 @@ AFRAME.registerComponent("zone-c-root", {
     this.audio.setVolume(gain);
   },
 
+  // ================================================================
+  // SUBTITLES — the film's WebVTT (`subtitles`, made by Vimeo, saved into
+  // video/), drawn by us: the film streams as a bare file, without Vimeo's
+  // player and its captions. One canvas plane over the lower part of the
+  // screen (subtitleBottom up from its bottom edge), just in front of it,
+  // white type on a dark translucent box, `subtitleSize` metres tall type:
+  // the cinema's convention. Redrawn only when the line changes; hidden
+  // between lines, before the film starts, and when switched off.
+  // Because it is a scene object IN FRONT of the screen it shows in the
+  // headset too, over the film's compositor layer (the screen there is a
+  // window onto the layer; this sits in front of the window).
+  // CC on the control strip switches them, remembered on the device
+  // (ZONE_C_SUBS_KEY); on by default.
+  // ================================================================
+  buildSubtitles: function () {
+    this.subsOn = true;
+    try {
+      if (localStorage.getItem(ZONE_C_SUBS_KEY) === "off") this.subsOn = false;
+    } catch (e) {}
+    this.drawCC();
+    this.cues = [];
+    this.cueIdx = -1;
+    if (!this.data.subtitles) return;
+
+    // The plane: as wide as most of the screen; its canvas at ~400 px/m.
+    const w = (this.screenW || this.data.screenWidth) * 0.86;
+    const h = Math.max(0.6, this.data.subtitleSize * 3.4); // two lines and the box
+    const canvas = document.createElement("canvas");
+    canvas.width = 2048;
+    canvas.height = Math.round((2048 * h) / w);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    mesh.visible = false;
+    mesh.renderOrder = 2; // after the screen
+    const holder = document.createElement("a-entity");
+    holder.setObject3D("mesh", mesh);
+    this.container.appendChild(holder);
+    this.subs = { canvas: canvas, tex: tex, mesh: mesh, holder: holder, w: w, h: h };
+    this.placeSubtitles();
+
+    fetch(this.data.subtitles, { cache: "no-cache" })
+      .then((r) => {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.text();
+      })
+      .then((text) => {
+        this.cues = this.parseVTT(text);
+        this.cueIdx = -1;
+      })
+      .catch((e) => console.warn("zone-c: no subtitles from " + this.data.subtitles, e));
+  },
+
+  // Over the screen's lower part, a hair in front of it.
+  placeSubtitles: function () {
+    if (!this.subs) return;
+    const d = this.data;
+    const screenH = ((this.screenW || d.screenWidth) * 9) / 16;
+    const bottomWorld = d.screenHeightAboveFloor + screenH * d.subtitleBottom;
+    const y = bottomWorld + this.subs.h / 2 - d.offset.y;
+    this.subs.holder.setAttribute("position", `0 ${y} 0.03`);
+  },
+
+  // WebVTT -> [{ start, end, text }], sorted. Tags (<i>, <c.x>, voice spans)
+  // are dropped and the few entities a caption uses decoded.
+  parseVTT: function (text) {
+    const t = (str) => {
+      const m = str.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/);
+      if (!m) return NaN;
+      return (+(m[1] || 0)) * 3600 + +m[2] * 60 + +m[3] + +m[4].padEnd(3, "0") / 1000;
+    };
+    const out = [];
+    text
+      .replace(/\r/g, "")
+      .split(/\n{2,}/)
+      .forEach((block) => {
+        const lines = block.split("\n");
+        const i = lines.findIndex((l) => l.indexOf("-->") >= 0);
+        if (i < 0) return;
+        const parts = lines[i].split("-->");
+        const start = t(parts[0]);
+        const end = t(parts[1]);
+        const body = lines
+          .slice(i + 1)
+          .join("\n")
+          .replace(/<[^>]*>/g, "")
+          .replace(/&amp;/g, "&")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&nbsp;/g, " ")
+          .trim();
+        if (isFinite(start) && isFinite(end) && body) out.push({ start: start, end: end, text: body });
+      });
+    return out.sort((a, b) => a.start - b.start);
+  },
+
+  // The cue at time `now`, or -1. Starts from the last one found (playback
+  // moves forward), falls back to a search after a seek.
+  cueAt: function (now) {
+    const c = this.cues;
+    let i = this.cueIdx;
+    if (i >= 0 && i < c.length && now >= c[i].start && now < c[i].end) return i;
+    if (i >= -1 && i + 1 < c.length && now >= c[i + 1].start && now < c[i + 1].end) return i + 1;
+    let lo = 0;
+    let hi = c.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (now < c[mid].start) hi = mid - 1;
+      else if (now >= c[mid].end) lo = mid + 1;
+      else return mid;
+    }
+    return -1;
+  },
+
+  drawSubtitle: function (text) {
+    const S = this.subs;
+    const ctx = S.canvas.getContext("2d");
+    const W = S.canvas.width;
+    const H = S.canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    const pxPerM = W / S.w;
+    const size = Math.round(this.data.subtitleSize * pxPerM);
+    ctx.font = "500 " + size + 'px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    // Its own line breaks, then wrapped to the plane; at most two lines,
+    // the LAST two (the newest words) if a cue runs longer.
+    const maxW = W * 0.94;
+    let lines = [];
+    text.split("\n").forEach((para) => {
+      let line = "";
+      para.split(/\s+/).forEach((word) => {
+        const next = line ? line + " " + word : word;
+        if (line && ctx.measureText(next).width > maxW) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      });
+      if (line) lines.push(line);
+    });
+    lines = lines.slice(-2);
+    const lh = Math.round(size * 1.28);
+    const padX = size * 0.45;
+    const padY = size * 0.22;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    // From the bottom up, one dark box per line (the cinema look).
+    lines.forEach((l, k) => {
+      const y = H - padY - lh / 2 - (lines.length - 1 - k) * lh;
+      const tw = ctx.measureText(l).width;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.62)";
+      ctx.fillRect(W / 2 - tw / 2 - padX, y - lh / 2, tw + 2 * padX, lh);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(l, W / 2, y + size * 0.04);
+    });
+    S.tex.needsUpdate = true;
+  },
+
+  // Once a frame: the line for the film's current time.
+  updateSubtitles: function () {
+    const S = this.subs;
+    if (!S) return;
+    const v = this.videoEl;
+    const live = this.subsOn && this.started && this.cues.length && v.readyState >= 1;
+    const i = live ? this.cueAt(v.currentTime) : -1;
+    if (i === this.cueIdx && !this.subsDirty) return;
+    this.cueIdx = i;
+    this.subsDirty = false;
+    if (i < 0) {
+      S.mesh.visible = false;
+      return;
+    }
+    this.drawSubtitle(this.cues[i].text);
+    S.mesh.visible = true;
+  },
+
+  setSubtitles: function (on) {
+    this.subsOn = !!on;
+    try {
+      localStorage.setItem(ZONE_C_SUBS_KEY, this.subsOn ? "on" : "off");
+    } catch (e) {}
+    this.drawCC();
+    this.subsDirty = true; // redraw (or hide) on the next frame
+  },
+
+  // The CC label: bright on, dim off.
+  drawCC: function () {
+    if (!this.ccCanvas) return;
+    const ctx = this.ccCanvas.getContext("2d");
+    ctx.clearRect(0, 0, 256, 128);
+    ctx.fillStyle = this.subsOn ? "#e8e8e8" : "#5a5a5a";
+    ctx.font = '700 96px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("CC", 128, 70);
+    this.ccTex.needsUpdate = true;
+  },
+
   // − / + on the strip: one step down or up, remembered on the device.
   changeVolume: function (step) {
     this.activity();
@@ -1225,6 +1460,13 @@ AFRAME.registerComponent("zone-c-root", {
 
   remove: function () {
     this.endScrub();
+    if (this.fsSlot) this.fsSlot.removeEventListener("click", this.onCCClick);
+    if (this.subs) {
+      this.subs.tex.dispose();
+      this.subs.mesh.geometry.dispose();
+      this.subs.mesh.material.dispose();
+    }
+    if (this.ccTex) this.ccTex.dispose();
     if (this.audio) {
       this.audio.disconnect();
       this.screenEl.object3D.remove(this.audio);
