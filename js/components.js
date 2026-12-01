@@ -202,6 +202,7 @@ AFRAME.registerComponent("stick-turn", {
     this._after = new THREE.Vector3();
     this.shiftX = 0; // rig shift from turning, read + zeroed by walk-feel
     this.shiftZ = 0;
+    this.smoothDeg = 0; // smooth-turn degrees, read + zeroed by comfort-vignette
 
     this.onStick = (e) => {
       if (!this.el.sceneEl.is("vr-mode")) return; // VR only
@@ -281,7 +282,12 @@ AFRAME.registerComponent("stick-turn", {
     // Past the dead zone, speed ramps from 0 to smoothSpeed at full push.
     const k = (ax - dead) / (1 - dead);
     const dir = this.x > 0 ? -1 : 1; // push right -> turn right
-    this.turnBy(dir * k * this.data.smoothSpeed * ((dt || 16) / 1000));
+    const deg = dir * k * this.data.smoothSpeed * ((dt || 16) / 1000);
+    this.turnBy(deg);
+    // Bookkeeping only: degrees SMOOTH turning has rotated the rig since the
+    // comfort vignette (js/comfort-vignette.js) last looked. Snap turns are
+    // never counted here.
+    this.smoothDeg += Math.abs(deg);
   },
 
   // The mode, in a pill a metre and a half in front of the eyes, for 1.6 s.
