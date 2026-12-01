@@ -28,6 +28,10 @@
 // radial mask would centre the hole on each eye's IMAGE instead, which is
 // off to one side in each eye.)
 //
+// THE EDGE: a smootherstep S-curve over `softness`, dithered by about one
+// 8-bit step of fine per-pixel noise, so the soft edge neither bands nor
+// shimmers.
+//
 // LAYERING: renderOrder 900, in the transparent pass: over the scene, under
 // FocusStage's dim and content (1000+), the tour's VR prompt (10001+), the
 // fade (10000) and the teleport glitch (9999). The film and the lottery
@@ -159,7 +163,16 @@ AFRAME.registerComponent("comfort-vignette", {
         // From THIS eye (three sets cameraPosition per eye) to the pixel.
         "  vec3 dir = normalize(vWorld - cameraPosition);",
         "  float ang = degrees(acos(clamp(dot(dir, uForward), -1.0, 1.0)));",
-        "  float a = uAlpha * smoothstep(uInner, uInner + uSoft, ang);",
+        // A gentle S-curve (smootherstep): no hard knee at either end of the
+        // edge for the headset's reprojection to make shimmer.
+        "  float t = clamp((ang - uInner) / uSoft, 0.0, 1.0);",
+        "  float a = uAlpha * t * t * t * (t * (t * 6.0 - 15.0) + 10.0);",
+        // DITHER: a gradient this smooth shows as stepped bands in 8 bits,
+        // and the bands seem to crawl as the scene moves behind them. About
+        // one step of fine per-pixel noise (interleaved gradient noise)
+        // breaks them up; it never brightens the clear centre (a > 0 only).
+        "  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));",
+        "  a = clamp(a + (n - 0.5) * (1.5 / 255.0) * step(0.0005, a), 0.0, 1.0);",
         "  gl_FragColor = vec4(0.0, 0.0, 0.0, a);",
         "}",
       ].join("\n"),
