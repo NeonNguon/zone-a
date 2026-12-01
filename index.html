@@ -2134,11 +2134,14 @@
              teleports (and later, zone entries). Idle it renders nothing and
              ticks nothing; triggered by zone-b-teleport. Tunables: dur /
              intensity / color / style / sound (file replaces the synth blip). -->
+        <!-- wasd-controls acceleration 28 (A-Frame's default is 65): desktop
+             walking tops out at ~5 m/s, a brisk walk, instead of ~11 m/s.
+             VR stick walking is separate (2 m/s, js/components.js). -->
         <a-entity
           id="camera"
           camera="near: 0.1"
           look-controls
-          wasd-controls
+          wasd-controls="acceleration: 28"
           position="0 1.6 0"
           transition-glitch
         ></a-entity>

@@ -32,8 +32,8 @@
 //   steps      true   footstep sounds
 //   bob        true   desktop head bob
 //   stride     0.7    metres per step in VR (stick walking at 2 m/s)
-//   screenStride 4.5  metres per step on a screen (wasd walks at ~11 m/s)
-//   bobHeight  0.025  metres, the bob's depth (off under prefers-reduced-motion)
+//   screenStride 2.2  metres per step on a screen (wasd walks at ~5 m/s)
+//   bobHeight  0.05   metres, the bob's depth (off under prefers-reduced-motion)
 //   volume     0.3    footstep level (the guides and memories play at ~1)
 //   sounds     ""     comma-separated audio files; "" = synthesised steps
 //   maxSpeed   15     m/s; anything faster in one frame is a jump, not a step
@@ -43,10 +43,11 @@ AFRAME.registerComponent("walk-feel", {
     steps: { type: "boolean", default: true },
     bob: { type: "boolean", default: true },
     stride: { type: "number", default: 0.7 }, // VR: stick walking, 2 m/s
-    // On a screen wasd-controls walks at ~11 m/s: a step every 0.7 m would be
-    // a drum roll, so a screen's stride is longer (~2.5 steps/s at speed).
-    screenStride: { type: "number", default: 4.5 },
-    bobHeight: { type: "number", default: 0.025 },
+    // On a screen wasd-controls walks faster (~5 m/s, index.html): a step
+    // every 0.7 m would be a drum roll, so a screen's stride is longer
+    // (~2.3 steps/s at full speed).
+    screenStride: { type: "number", default: 2.2 },
+    bobHeight: { type: "number", default: 0.05 },
     volume: { type: "number", default: 0.3 },
     sounds: { type: "string", default: "" },
     maxSpeed: { type: "number", default: 15 },
