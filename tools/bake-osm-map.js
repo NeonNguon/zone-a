@@ -75,15 +75,15 @@ const opentype = require("opentype.js");
 // --tile so the map looks the same at 2048 or 4096.
 // ================================================================
 const STYLE = {
-  background: "#efefef", // off-white paper, neutral grey
+  background: "#f6f6f6", // off-white paper, neutral grey
 
   water: {
-    fill: "#c4c4c4", // pale grey, a step darker than the minor roads (no hue to tell it apart)
-    river: { color: "#c4c4c4", width: 7 }, // waterway=river lines (where no polygon)
-    canal: { color: "#c4c4c4", width: 3.5 },
+    fill: "#c0c7cb", // pale grey with a faint cool tint, a step darker than the minor roads
+    river: { color: "#c0c7cb", width: 7 }, // waterway=river lines (where no polygon)
+    canal: { color: "#c0c7cb", width: 3.5 },
   },
 
-  park: { fill: "#e7e7e7" }, // very subtle: barely off the paper
+  park: { fill: "#eeeeee" }, // very subtle: barely off the paper
 
   // aeroway=runway: Tan Son Nhat's strips, ~45 m wide in reality (~8 px at
   // this scale); a quiet grey under the roads, square-ended.
