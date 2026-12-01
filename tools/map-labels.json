@@ -1,0 +1,14 @@
+[
+  { "text": "Sông Sài Gòn", "lat": 10.7830, "lon": 106.7140, "size": 0.22, "rotation": -60, "kind": "river" },
+  { "text": "Quận 1", "lat": 10.7769, "lon": 106.7009, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Quận 3", "lat": 10.7843, "lon": 106.6844, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Quận 4", "lat": 10.7578, "lon": 106.7013, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Quận 7", "lat": 10.7375, "lon": 106.7218, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Bình Thạnh", "lat": 10.8106, "lon": 106.7091, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Thủ Thiêm", "lat": 10.7780, "lon": 106.7270, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Nhà Bè", "lat": 10.6950, "lon": 106.7410, "size": 0.2, "rotation": 0, "kind": "district" },
+  { "text": "Võ Văn Kiệt", "lat": 10.7525, "lon": 106.6800, "size": 0.12, "rotation": -5, "kind": "street" },
+  { "text": "Nguyễn Văn Linh", "lat": 10.7295, "lon": 106.7000, "size": 0.12, "rotation": 0, "kind": "street" },
+  { "text": "Nguyễn Hữu Thọ", "lat": 10.7100, "lon": 106.7020, "size": 0.12, "rotation": 90, "kind": "street" },
+  { "text": "Điện Biên Phủ", "lat": 10.7950, "lon": 106.7000, "size": 0.12, "rotation": -20, "kind": "street" }
+]

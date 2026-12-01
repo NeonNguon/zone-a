@@ -12,3 +12,6 @@ tools/package-lock.json
 # the corridor's surfaces are runtime canvases (js/zone-a-corridor.js). Kept out
 # of the repo because they are third-party photographs, not project assets.
 reference/
+
+# The OSM map bake's raw Overpass cache (re-fetchable, large).
+tools/.cache/
