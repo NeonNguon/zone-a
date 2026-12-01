@@ -16,6 +16,6 @@
   { "text": "Thanh Đa", "lat": 10.82612, "lon": 106.73688, "size": 0.16, "rotation": 0, "kind": "district" },
   { "text": "Mai Chí Thọ", "lat": 10.77462, "lon": 106.72755, "size": 0.12, "rotation": -25, "kind": "street" },
   { "text": "Phạm Văn Đồng", "lat": 10.82329, "lon": 106.69876, "size": 0.12, "rotation": -16, "kind": "street" },
-  { "text": "Sân bay Tân Sơn Nhất", "lat": 10.81874, "lon": 106.65161, "size": 0.14, "rotation": 0, "kind": "place", "icon": "airplane", "iconSize": 0.5, "iconRotation": 69 },
+  { "text": "Sân bay Tân Sơn Nhất", "lat": 10.81874, "lon": 106.65161, "size": 0.14, "rotation": -21, "kind": "place", "icon": "airplane", "iconSize": 0.5, "iconRotation": 69 },
   { "text": "Sông Nhà Bè", "size": 0.2, "kind": "river", "path": [[10.74035,106.76679], [10.72492,106.75506], [10.71816,106.75288], [10.70762,106.75197], [10.7045,106.75318], [10.69698,106.75612], [10.68745,106.76387], [10.67409,106.77568]] }
 ]

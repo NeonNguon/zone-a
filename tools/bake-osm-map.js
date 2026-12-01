@@ -83,7 +83,7 @@ const STYLE = {
     canal: { color: "#c0c7cb", width: 3.5 },
   },
 
-  park: { fill: "#eeeeee" }, // very subtle: barely off the paper
+  park: { fill: "#dde6d5" }, // a light sage green: visible, still soft
 
   // aeroway=runway: Tan Son Nhat's strips, ~45 m wide in reality (~8 px at
   // this scale); a quiet grey under the roads, square-ended.
@@ -484,13 +484,17 @@ async function main() {
     let [x, y] = px(lb.lon, lb.lat);
     // An `icon` (ICONS: "airplane") goes ON the point, `iconSize` metres
     // across, turned by `iconRotation` (degrees clockwise from north); the
-    // text then sits centred beneath it.
+    // text then sits centred beneath it, "beneath" taken in the label's own
+    // `rotation` (a rotated name runs alongside the icon, e.g. the runways).
     if (lb.icon) {
       const iconPx = (lb.iconSize || 0.4) * pxPerM;
       labelSvg +=
         `<path id="label-${i + 1}-icon" fill="${L.icon.color}" ` +
         `transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${lb.iconRotation || 0}) scale(${(iconPx / 24).toFixed(3)})" d="${ICONS[lb.icon]}"/>\n`;
-      y += iconPx / 2 + 1.1 * lb.size * pxPerM;
+      const off = iconPx / 2 + 1.1 * lb.size * pxPerM;
+      const rr = ((lb.rotation || 0) * Math.PI) / 180;
+      x -= Math.sin(rr) * off;
+      y += Math.cos(rr) * off;
     }
     // Centred on the point: the path's baseline is y 0, so lift by half the
     // cap height.
