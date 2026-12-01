@@ -85,6 +85,10 @@ const STYLE = {
 
   park: { fill: "#e9e8dd" }, // very subtle: barely off the paper
 
+  // aeroway=runway: Tan Son Nhat's strips, ~45 m wide in reality (~8 px at
+  // this scale); a quiet warm grey under the roads, square-ended.
+  runway: { color: "#d6cec1", width: 9 },
+
   // Roads: warm grey, DARKER than the paper; three clearly distinct weights.
   roads: {
     minor: { color: "#d2c9bb", width: 2.2 }, // hairlines (>= 2 px, survive mipmaps)
@@ -100,6 +104,8 @@ const STYLE = {
     river: { color: "#3f5a63", tracking: 0.28 }, // dark blue-grey; tracking: extra spacing, x font size
     district: { color: "#2f2a25", tracking: 0.22 }, // warm near-black, the strongest level
     street: { color: "#4a433b", tracking: 0.12 }, // dark warm grey, one step quieter
+    place: { color: "#2f2a25", tracking: 0.12 }, // landmarks (the airport), beneath their icon
+    icon: { color: "#2f2a25" }, // label icons (ICONS below)
   },
 
   attribution: {
@@ -112,6 +118,14 @@ const STYLE = {
 
   boardWidthM: 22.46, // the floor map's width in the scene (map-board mapWidth = the wall's)
   simplifyPx: 0.6, // drop vertices closer than this to the last kept one
+};
+
+// Label icons: plain silhouettes drawn here, in a 24 x 24 box centred on
+// the origin, pointing north (up).
+const ICONS = {
+  // An airliner seen from above: fuselage, swept wings, tailplane.
+  airplane:
+    "M0 -12C1.2 -12 1.7 -10.6 1.7 -9L1.7 -3.2L11.5 2.4L11.5 4.6L1.7 1.9L1.7 7.1L4.6 9.4L4.6 11.2L0 10L-4.6 11.2L-4.6 9.4L-1.7 7.1L-1.7 1.9L-11.5 4.6L-11.5 2.4L-1.7 -3.2L-1.7 -9C-1.7 -10.6 -1.2 -12 0 -12Z",
 };
 
 // ================================================================
@@ -253,6 +267,7 @@ async function overpass(bbox) {
       `  way["natural"="water"](${area(bbox)});\n  relation["natural"="water"](${area(bbox)});\n` +
       `  way["waterway"~"^(river|canal|riverbank)$"](${area(bbox)});\n  relation["waterway"="riverbank"](${area(bbox)});\n` +
       `  way["leisure"="park"](${area(bbox)});\n  relation["leisure"="park"](${area(bbox)});\n` +
+      `  way["aeroway"="runway"](${area(bbox)});\n` +
       `  node["place"~"^(city|suburb|quarter|city_district|town)$"](${area(bbox)});\n` +
       `);\nout geom;\n`,
   });
@@ -318,7 +333,7 @@ async function main() {
   // ---- data ----
   const raw = SOURCE === "overpass" ? await overpass(bbox) : fromPbf(bbox);
   const geo = osmtogeojson(raw, { flatProperties: true });
-  const layers = { water: [], waterRiver: [], waterCanal: [], park: [], minor: [], tertiary: [], secondary: [], major: [], majorLink: [] };
+  const layers = { water: [], waterRiver: [], waterCanal: [], park: [], runway: [], minor: [], tertiary: [], secondary: [], major: [], majorLink: [] };
   const MINOR = /^(residential|living_street|unclassified|pedestrian)$/;
   geo.features.forEach((f) => {
     const p = f.properties || {};
@@ -330,6 +345,7 @@ async function main() {
     else if (line && p.waterway === "river") layers.waterRiver.push(g);
     else if (line && p.waterway === "canal") layers.waterCanal.push(g);
     else if (poly && p.leisure === "park") layers.park.push(g);
+    else if (line && p.aeroway === "runway") layers.runway.push(g);
     else if (line && p.highway) {
       const h = p.highway;
       if (/^(motorway|trunk|primary)$/.test(h)) layers.major.push(g);
@@ -465,7 +481,17 @@ async function main() {
       return;
     }
     const t = textPath(lb.text, font(L.font), sizePx, kind.tracking);
-    const [x, y] = px(lb.lon, lb.lat);
+    let [x, y] = px(lb.lon, lb.lat);
+    // An `icon` (ICONS: "airplane") goes ON the point, `iconSize` metres
+    // across, turned by `iconRotation` (degrees clockwise from north); the
+    // text then sits centred beneath it.
+    if (lb.icon) {
+      const iconPx = (lb.iconSize || 0.4) * pxPerM;
+      labelSvg +=
+        `<path id="label-${i + 1}-icon" fill="${L.icon.color}" ` +
+        `transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${lb.iconRotation || 0}) scale(${(iconPx / 24).toFixed(3)})" d="${ICONS[lb.icon]}"/>\n`;
+      y += iconPx / 2 + 1.1 * lb.size * pxPerM;
+    }
     // Centred on the point: the path's baseline is y 0, so lift by half the
     // cap height.
     const lift = (lb.size * pxPerM) / 2;
@@ -492,6 +518,7 @@ async function main() {
     `<g id="water">\n${areas(layers.water, `fill="${STYLE.water.fill}" fill-rule="evenodd" stroke="none"`)}</g>\n` +
     `<g id="waterways">\n${paths(layers.waterRiver, stroke(STYLE.water.river))}${paths(layers.waterCanal, stroke(STYLE.water.canal))}</g>\n` +
     `<g id="parks">\n${areas(layers.park, `fill="${STYLE.park.fill}" fill-rule="evenodd" stroke="none"`)}</g>\n` +
+    `<g id="runways">\n${paths(layers.runway, `fill="none" stroke="${STYLE.runway.color}" stroke-width="${(STYLE.runway.width * k).toFixed(2)}" stroke-linecap="butt"`)}</g>\n` +
     `<g id="roads-minor">\n${paths(layers.minor, stroke(R.minor))}</g>\n` +
     `<g id="roads-tertiary">\n${paths(layers.tertiary, stroke(R.tertiary))}</g>\n` +
     `<g id="roads-secondary">\n${paths(layers.secondary, stroke(R.secondary))}</g>\n` +

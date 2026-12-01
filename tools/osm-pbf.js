@@ -29,7 +29,8 @@ const Pbf = require("pbf");
 const ROAD = /^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|residential|living_street|unclassified|pedestrian)$/;
 const wantLine = (t) =>
   (t.highway && (ROAD.test(t.highway) || (t.highway === "service" && t.service === "alley"))) ||
-  /^(river|canal)$/.test(t.waterway || "");
+  /^(river|canal)$/.test(t.waterway || "") ||
+  t.aeroway === "runway";
 const wantArea = (t) => t.natural === "water" || t.waterway === "riverbank" || t.leisure === "park";
 const wantRel = (t) => (t.type === "multipolygon" || !t.type) && wantArea(t);
 const PLACE = /^(city|suburb|quarter|city_district|town)$/;
