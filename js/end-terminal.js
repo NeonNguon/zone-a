@@ -11,7 +11,8 @@
 //           parkX), or on the floor map: the map is shown
 //   Zone C  inside the cinema: the floorplan's zoneC room
 // Once all three are ticked it shows, and stops checking — and every
-// guide's arrows are dismissed, so none are left on the floor from then on.
+// guide's arrows are dismissed, so none are left on the floor from then on
+// (except arrows leading TO this terminal: the cinema guide's last line).
 //
 // A click emits `exhibitionend` on the scene: the hook for the end
 // sequence to come.
@@ -70,7 +71,7 @@ AFRAME.registerComponent("end-terminal", {
     // the way out is open (their own dismiss, so they stay gone).
     document.querySelectorAll("[guide-arrows]").forEach((a) => {
       const c = a.components && a.components["guide-arrows"];
-      if (c) c.dismiss();
+      if (c && c.data.to !== this.el) c.dismiss(); // not the ones TO here
     });
     this.el.sceneEl.emit("endterminalshown", null, false);
   },

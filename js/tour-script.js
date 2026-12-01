@@ -413,6 +413,17 @@ window.TourScript = [
     action: { type: "film", target: "#zone-c" },
   },
 
+  {
+    id: "cinema-last",
+    section: "Go East, Young Man",
+    space: "main",
+    label: "Before you go",
+    // West of the cinema guide, so he and the start of his arrows (out of
+    // the room, to the End terminal) are ahead and lead away from you.
+    stand: { target: "#guide-avatar-c", distance: 2.2, bearing: 255 },
+    action: { type: "guide", target: "#guide-avatar-c", line: "done" },
+  },
+
   // ---- The end (back in the foyer) ------------------------------------------
   {
     id: "end",

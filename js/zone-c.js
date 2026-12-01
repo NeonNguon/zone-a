@@ -83,6 +83,11 @@ AFRAME.registerComponent("zone-c-root", {
     controlsScale: { type: "number", default: 1 },
     controlsFadeDelay: { type: "number", default: 4000 }, // ms
     audioFade: { type: "number", default: 1.5 }, // m, outside the room
+    // Once this many seconds of the film have actually PLAYED (seeking does
+    // not count; the total, over any number of sittings), the scene gets
+    // `zonecfilmwatched` — once. The cinema's guide waits on it for his last
+    // line (index.html). 0 = never.
+    watchedAfter: { type: "number", default: 30 },
   },
 
   init: function () {
@@ -731,6 +736,28 @@ AFRAME.registerComponent("zone-c-root", {
       this.activity(); // surface the strip so replay is one click away
     };
     v.addEventListener("ended", this.onVideoEnded);
+
+    // How much has really been watched: timeupdate steps while playing,
+    // ignoring jumps (a seek is not watching).
+    this.watched = 0;
+    this.watchedFired = false;
+    this.lastT = null;
+    this.onTimeUpdate = () => {
+      const t = v.currentTime;
+      if (this.lastT !== null && !v.paused && !v.seeking) {
+        const dt = t - this.lastT;
+        if (dt > 0 && dt < 1.5) this.watched += dt;
+      }
+      this.lastT = t;
+      const need = this.data.watchedAfter;
+      if (!this.watchedFired && need > 0 && this.watched >= need) {
+        this.watchedFired = true;
+        this.el.sceneEl.emit("zonecfilmwatched", { seconds: this.watched }, false);
+      }
+    };
+    this.onSeeked = () => (this.lastT = v.currentTime);
+    v.addEventListener("timeupdate", this.onTimeUpdate);
+    v.addEventListener("seeked", this.onSeeked);
   },
 
   updatePlayIcon: function () {
@@ -1229,6 +1256,8 @@ AFRAME.registerComponent("zone-c-root", {
       v.removeEventListener("play", this.onVideoState);
       v.removeEventListener("pause", this.onVideoState);
       v.removeEventListener("ended", this.onVideoEnded);
+      v.removeEventListener("timeupdate", this.onTimeUpdate);
+      v.removeEventListener("seeked", this.onSeeked);
       v.removeEventListener("loadeddata", this.onVideoReady);
       v.pause();
       v.removeAttribute("src");

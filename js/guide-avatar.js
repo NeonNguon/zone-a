@@ -74,9 +74,9 @@
 // reused HTMLAudioElement, mixed into AudioKit's listener — the page's ONE
 // listener (js/audio.js), never a second. AudioKit.resume() is called inside
 // the click, because an AudioContext started outside a gesture stays silent
-// on Quest. The clip is avatar/Avatar-speech-1.mp3; it was generated as
-// "ElevenLabs_2026-10-24T06_31_03_Tobias - German accent_pvc_sp90_s50_sb50_v3
-// .mp3" and renamed to an ASCII name a URL can carry, like the files in audio/.
+// on Quest. The clips are avatar/avatar-speech-N-b.mp3 (re-recorded
+// 2026-12-01; the "-b" gives each a new URL, so no browser plays a cached
+// copy of the old one), ASCII names a URL can carry, like the files in audio/.
 //
 // HE CAN SAY MORE THAN ONE THING: a `first` line, an `again` line for any
 // later click, a `done` line once a page-level event says the visitor has
@@ -130,6 +130,10 @@ AFRAME.registerComponent("guide-avatar", {
     doneSound: { type: "string", default: "" },
     doneCaptions: { type: "string", default: "" },
     doneOn: { type: "string", default: "" },
+    // ...and when `doneOn` fires before he has said his done line, the "click
+    // to interact" sign comes back over his head: he has something new to
+    // say. Off by default (the guides that predate it keep their behaviour).
+    doneSign: { type: "boolean", default: false },
     // A line he says UNPROMPTED: `backDelay` ms after the scene event `backOn`
     // (the visitor teleported home: zone-a-teleport's `zoneareturned`), if
     // he can be seen. Once said, it is also what a click plays.
@@ -465,7 +469,10 @@ AFRAME.registerComponent("guide-avatar", {
     this.spoken = {}; // line name -> true once it has been started
     this.doneReached = false;
     if (d.doneOn) {
-      this.onDone = () => (this.doneReached = true);
+      this.onDone = () => {
+        this.doneReached = true;
+        if (d.doneSign && !this.spoken.done) this.showSign();
+      };
       this.el.sceneEl.addEventListener(d.doneOn, this.onDone);
     }
     // Unprompted: the beat after the event, then the `back` line — unless he
@@ -692,6 +699,16 @@ AFRAME.registerComponent("guide-avatar", {
     this.el.object3D.add(this.sign);
     this.signFade = 1; // 1 shown .. 0 gone
     this.signDismissed = false;
+  },
+
+  // Bring the "click to interact" sign back (it fades out again on the next
+  // line he says).
+  showSign: function () {
+    if (!this.sign) return;
+    this.signDismissed = false;
+    this.signFade = 1;
+    this.signMat.opacity = 1;
+    this.sign.visible = true;
   },
 
   toggleVoice: function () {
@@ -1075,6 +1092,9 @@ AFRAME.registerComponent("guide-arrows", {
 
   show: function () {
     if (this.shown || this.dismissed) return;
+    // Never lead to something that is not there (the End terminal before
+    // all three works are visited).
+    if (this.data.to && this.data.to.object3D && !this.data.to.object3D.visible) return;
     if (!this.build()) return;
     this.shown = true;
     this.t0 = null; // the pop starts on the next tick

@@ -9,7 +9,7 @@
          browser can keep running an old cached copy (GitHub Pages allows 10
          minutes of caching, and the Quest keeps it across restarts). The same
          stamp shows on the loading screen and in the console. -->
-    <meta name="build" content="20261130-1420" />
+    <meta name="build" content="20261201-0706" />
     <script>
       console.log("[build] " + document.querySelector('meta[name="build"]').content);
     </script>
@@ -20,97 +20,97 @@
 
     <!-- Shared captions loader + custom components, in <head> AFTER A-Frame
          so the components are registered before <a-scene> parses them. -->
-    <script src="js/captions.js?v=20261130-1420"></script>
-    <script src="js/audio.js?v=20261130-1420"></script>
-    <script src="js/components.js?v=20261130-1420"></script>
+    <script src="js/captions.js?v=20261201-0706"></script>
+    <script src="js/audio.js?v=20261201-0706"></script>
+    <script src="js/components.js?v=20261201-0706"></script>
     <!-- Shared VR-only focus stage (dim + anchor + on-top drawing + laser
          takeover) for in-headset focus views. BEFORE anything that uses it. -->
-    <script src="js/focus-stage.js?v=20261130-1420"></script>
+    <script src="js/focus-stage.js?v=20261201-0706"></script>
     <!-- One trigger, one click: drops the other laser's echo click (VR only;
          A-Frame's lasers also click on either controller's XR select). -->
-    <script src="js/laser-click-guard.js?v=20261130-1420"></script>
+    <script src="js/laser-click-guard.js?v=20261201-0706"></script>
     <!-- Zone B (10×10 image wall). AFTER components.js: it reuses that file's
          hover/focus components (its wall width is pinned in the tag below —
          the old auto-size-from-Zone-A's-ring path died with the ring). -->
-    <script src="js/zone-b.js?v=20261130-1420"></script>
+    <script src="js/zone-b.js?v=20261201-0706"></script>
     <!-- Zone B floor map (100 locations behind the wall). AFTER zone-b.js so
          it can read the wall's placement + width as its own defaults. -->
-    <script src="js/zone-b-map.js?v=20261130-1420"></script>
+    <script src="js/zone-b-map.js?v=20261201-0706"></script>
     <!-- Shared transition + teleport machinery (transition-glitch component,
          TeleportRig helper) — zone-agnostic, reused by the zone teleports. -->
-    <script src="js/transition.js?v=20261130-1420"></script>
+    <script src="js/transition.js?v=20261201-0706"></script>
     <!-- Shared terminal furniture (pedestal + screen + hover + hit box),
          used by the teleport terminals and the per-zone info terminals. -->
-    <script src="js/terminal-kit.js?v=20261130-1420"></script>
+    <script src="js/terminal-kit.js?v=20261201-0706"></script>
     <!-- Zone B triptych sub-zone (three stacked Ticket 485496 images).
          AFTER zone-b.js: it sizes its images from the wall's live tile
          metrics and reuses its hover/focus components. -->
-    <script src="js/zone-b-triptych.js?v=20261130-1420"></script>
+    <script src="js/zone-b-triptych.js?v=20261201-0706"></script>
     <!-- Zone C (outdoor cinema screen). -->
-    <script src="js/zone-c.js?v=20261130-1420"></script>
+    <script src="js/zone-c.js?v=20261201-0706"></script>
     <!-- In-scene exhibition title (floats in front of spawn from the moment
          the visitor leaves the start screen; dissolves once they walk). -->
-    <script src="js/title.js?v=20261130-1420"></script>
+    <script src="js/title.js?v=20261201-0706"></script>
     <!-- Permanent in-scene controls sign beside the title card (reads its
          text from js/zone-texts.js, loaded in this <head> too). -->
-    <script src="js/controls-sign.js?v=20261130-1420"></script>
+    <script src="js/controls-sign.js?v=20261201-0706"></script>
     <!-- Reusable đá mài terrazzo park bench (primitives + runtime canvas
          texture, zone-agnostic — instances are placed per zone). -->
-    <script src="js/bench.js?v=20261130-1420"></script>
+    <script src="js/bench.js?v=20261201-0706"></script>
     <!-- Sitting on the benches: every terrazzo-bench attaches it (its
          `sittable`, on by default). Point, click, sit; click or move to get
          up. See js/bench-sit.js. -->
     <!-- The one full-view black fade (on the camera), shared by the benches
          and the guided tour. BEFORE bench-sit.js. See js/screen-fade.js. -->
-    <script src="js/screen-fade.js?v=20261130-1420"></script>
-    <script src="js/bench-sit.js?v=20261130-1420"></script>
+    <script src="js/screen-fade.js?v=20261201-0706"></script>
+    <script src="js/bench-sit.js?v=20261201-0706"></script>
     <!-- PropKit — the small furniture (seat row, low table, child's bike,
          plastic bag), primitives + runtime canvases like the bench, but as
          plain BUILDERS returning a THREE.Group rather than as components:
          corridor-root puts them inside its own group so they ride its offset,
          hide with its `shown` and go in its teardown. AFTER bench.js (same
          family, same rules) and BEFORE zone-a-corridor.js, which calls it. -->
-    <script src="js/props.js?v=20261130-1420"></script>
+    <script src="js/props.js?v=20261201-0706"></script>
     <!-- Local tinted-terrazzo floor patches (per-room/-hallway colourways over
          the shared global floor). AFTER bench.js: reuses makeTerrazzoTexture.
          Used by Zone C (dark) and Zone B (soft coral). See js/tinted-floor.js. -->
-    <script src="js/tinted-floor.js?v=20261130-1420"></script>
+    <script src="js/tinted-floor.js?v=20261201-0706"></script>
     <!-- Zone titles + wall texts (single source, UTF-8) and the info
          terminals that display them. AFTER terminal-kit.js (shared
          furniture). -->
-    <script src="js/zone-texts.js?v=20261130-1420"></script>
-    <script src="js/info-terminal.js?v=20261130-1420"></script>
+    <script src="js/zone-texts.js?v=20261201-0706"></script>
+    <script src="js/info-terminal.js?v=20261201-0706"></script>
     <!-- Swappable environment layer: presets + environment-manager. Loaded
          before <a-scene> parses so the component is registered in time. -->
-    <script src="js/environment.js?v=20261130-1420"></script>
+    <script src="js/environment.js?v=20261201-0706"></script>
     <!-- Floorplan: the white-walled rooms + open hallways the zones sit in.
          Independent of the environment layer (it is architecture, not
          atmosphere) and of the zones — it reads nothing from either. -->
-    <script src="js/floorplan.js?v=20261130-1420"></script>
+    <script src="js/floorplan.js?v=20261201-0706"></script>
     <!-- Rig collision: constrains smooth locomotion to the walkable floor
          (rooms + corridors), reading the floorplan's OWN config as the single
          source of truth. AFTER floorplan.js so the config is defined; it also
          re-reads on the floorplan's `floorplanbuilt` event. See
          js/rig-collision.js. -->
-    <script src="js/rig-collision.js?v=20261130-1420"></script>
+    <script src="js/rig-collision.js?v=20261201-0706"></script>
     <!-- Zone B park: the concrete square, lawn, kerb, sky, skyline, trees and
          benches the lottery now stands in, plus window.ParkConfig (the square,
          live, for anything placed on it). AFTER bench.js (the benches are
          terrazzo-bench instances) and rig-collision.js (RigRegions — the square
          registers its walkable ground there), BEFORE zone-b-teleport.js, whose
          Terminal A reads the square's centre from ParkConfig. -->
-    <script src="js/zone-b-park.js?v=20261130-1420"></script>
+    <script src="js/zone-b-park.js?v=20261201-0706"></script>
     <!-- The park's two field recordings. AFTER zone-b-park.js (it reads the
          square and the lawn from ParkConfig) and after js/audio.js, whose
          AudioKit owns the page's one AudioListener — this does not make a
          second. See the header of js/zone-b-audio.js. -->
-    <script src="js/zone-b-audio.js?v=20261130-1420"></script>
+    <script src="js/zone-b-audio.js?v=20261201-0706"></script>
     <!-- Zone B teleport terminals (square <-> floor map). Moved down here from
          beside zone-b-map.js so it loads after the park; it still comes after
          zone-b-map.js and transition.js (it reads their live config and
          triggers the camera's glitch), and before zone-a-corridor.js, which
          reuses its teleport-terminal. -->
-    <script src="js/zone-b-teleport.js?v=20261130-1420"></script>
+    <script src="js/zone-b-teleport.js?v=20261201-0706"></script>
     <!-- Zone A V2: the chung cư corridor sub-space (the nine images' new home,
          parked 400 m out) and the booth pair that teleports you in and out.
          LAST of the scene scripts, because it needs all of these registered
@@ -122,33 +122,33 @@
          (it shares the AudioListener that file's cinema first needed, now
          owned by AudioKit in js/audio.js) and BEFORE zone-a-corridor.js,
          whose teleport starts and stops it from inside the arrival click. -->
-    <script src="js/corridor-audio.js?v=20261130-1420"></script>
-    <script src="js/zone-a-corridor.js?v=20261130-1420"></script>
+    <script src="js/corridor-audio.js?v=20261201-0706"></script>
+    <script src="js/zone-a-corridor.js?v=20261201-0706"></script>
     <!-- Guide avatar: the artist as a video cut-out on the floor (stacked
          colour/matte MP4 through one shader). Standalone. See
          js/guide-avatar.js. -->
-    <script src="js/guide-avatar.js?v=20261130-1420"></script>
+    <script src="js/guide-avatar.js?v=20261201-0706"></script>
     <!-- Freestanding video screen (the lottery animation on the park square),
          streamed, playing only while you are near. See js/video-screen.js. -->
-    <script src="js/video-screen.js?v=20261130-1420"></script>
+    <script src="js/video-screen.js?v=20261201-0706"></script>
     <!-- THE GUIDED TOUR: the engine (window.Tour) and its stops
          (window.TourScript, plain data: edit js/tour-script.js to change the
          tour). AFTER everything it drives. See js/tour.js. -->
     <!-- The foyer's End terminal: shown once all three works are visited. -->
-    <script src="js/end-terminal.js?v=20261130-1420"></script>
-    <script src="js/tour.js?v=20261130-1420"></script>
-    <script src="js/tour-actions.js?v=20261130-1420"></script>
-    <script src="js/tour-ui.js?v=20261130-1420"></script>
-    <script src="js/tour-script.js?v=20261130-1420"></script>
+    <script src="js/end-terminal.js?v=20261201-0706"></script>
+    <script src="js/tour.js?v=20261201-0706"></script>
+    <script src="js/tour-actions.js?v=20261201-0706"></script>
+    <script src="js/tour-ui.js?v=20261201-0706"></script>
+    <script src="js/tour-script.js?v=20261201-0706"></script>
 
     <!-- Desktop focus-overlay styles. -->
-    <link rel="stylesheet" href="css/focus.css?v=20261130-1420" />
+    <link rel="stylesheet" href="css/focus.css?v=20261201-0706" />
     <!-- Zone B web focus overlay styles (blurred overlay, Helvetica). -->
-    <link rel="stylesheet" href="css/zone-b-focus.css?v=20261130-1420" />
+    <link rel="stylesheet" href="css/zone-b-focus.css?v=20261201-0706" />
     <!-- Info-terminal web focus overlay styles (same blurred grammar). -->
-    <link rel="stylesheet" href="css/info-focus.css?v=20261130-1420" />
+    <link rel="stylesheet" href="css/info-focus.css?v=20261201-0706" />
     <!-- The guided tour's on-screen prompt (js/tour-ui.js builds it). -->
-    <link rel="stylesheet" href="css/tour.css?v=20261130-1420" />
+    <link rel="stylesheet" href="css/tour.css?v=20261201-0706" />
 
     <!-- Start screen: full-viewport exhibition title card, visible from the
          very first paint (plain HTML/CSS — no framework, no webfont: system
@@ -409,7 +409,7 @@
       <p class="byline">a virtual exhibition by Christian Berg</p>
       <!-- Which build this is (tools/stamp-build.py writes it), so a headset
            showing an old cached copy is obvious at a glance. -->
-      <p class="build" id="build-stamp">build 20261130-1420</p>
+      <p class="build" id="build-stamp">build 20261201-0706</p>
       <div id="splash-controls"></div>
       <div class="splash-buttons">
         <div class="loading-dot" aria-hidden="true"></div>
@@ -1509,12 +1509,12 @@
           id="guide-avatar-b"
           position="1.55 0 -3.2"
           guide-avatar="src: #avatar-b-video; height: 1.95;
-                        sound: avatar/Avatar-speech-2.mp3;
-                        captions: avatar/Avatar-speech-2.captions.json;
-                        againSound: avatar/Avatar-speech-3.mp3;
-                        againCaptions: avatar/Avatar-speech-3.captions.json;
-                        doneSound: avatar/Avatar-speech-4.mp3;
-                        doneCaptions: avatar/Avatar-speech-4.captions.json;
+                        sound: avatar/avatar-speech-2-b.mp3;
+                        captions: avatar/avatar-speech-2-b.captions.json;
+                        againSound: avatar/avatar-speech-3-b.mp3;
+                        againCaptions: avatar/avatar-speech-3-b.captions.json;
+                        doneSound: avatar/avatar-speech-4-b.mp3;
+                        doneCaptions: avatar/avatar-speech-4-b.captions.json;
                         doneOn: corridor-rooms-visited"
         ></a-entity>
         <!-- ZONE A INFO TERMINAL — the work's statement, moved here from the
@@ -1954,15 +1954,36 @@
              screen's +z edge). Local to #zone-c: y -3 counteracts the root's
              raised y (floor). Speech 8: "This is the cinema room. / Press the
              play button below the big screen to watch 'Go East, Young Man'."
-             Glowing floor cue, like every cue on this dark floor. -->
+             Glowing floor cue, like every cue on this dark floor.
+             Once part of the film has been watched he has a LAST LINE (speech
+             9): his sign comes back, and after it his arrows lead to the End
+             terminal (#guide-arrows-c-end, below). -->
         <a-entity
           id="guide-avatar-c"
           position="3.3 -3 11.75"
           guide-avatar="src: #avatar-c-video; height: 1.95; contactGlow: true;
-                        sound: avatar/Avatar-speech-8.mp3;
-                        captions: avatar/Avatar-speech-8.captions.json"
+                        sound: avatar/avatar-speech-8-b.mp3;
+                        captions: avatar/avatar-speech-8-b.captions.json;
+                        doneSound: avatar/avatar-speech-9-b.mp3;
+                        doneCaptions: avatar/avatar-speech-9-b.captions.json;
+                        doneOn: zonecfilmwatched; doneSign: true"
         ></a-entity>
       </a-entity>
+      <!-- ...and his LAST LINE (speech 9): once the visitor has watched part
+           of the film (zone-c-root's watchedAfter, 30 s: `zonecfilmwatched`),
+           his "click to interact" sign comes back; a click plays it, and then
+           these arrows lead out of the cinema, along the dark passage (z -0.2)
+           into the foyer, to the End terminal (read live from it, stopping
+           short of it). World coordinates, like the cinema arrows. They fade
+           within 2 m of the last one. They show only if the End terminal is
+           already there (all three works visited); the End terminal's own
+           clearing of the arrows leaves these alone. -->
+      <a-entity
+        id="guide-arrows-c-end"
+        guide-arrows="from: #guide-avatar-c; to: #end-terminal; line: done;
+                      startOffset: 0.8 0 -0.6;
+                      via: -15.5 7, -8 -0.2, -4.4 -0.3; reach: 2"
+      ></a-entity>
 
       <!-- Desktop mouse cursor + raycaster (rayOrigin: mouse). Limits hits to
            .clickable and emits mouseenter/mouseleave/click on the images. -->
@@ -1971,10 +1992,10 @@
       <!-- GUIDE AVATAR: the artist, a flat video cut-out standing on the floor
            and turning (about Y only) to face the visitor. A "click to
            interact" sign floats over him until the first click. Hover
-           highlights him; a click plays his voice (avatar/Avatar-speech-1.mp3)
+           highlights him; a click plays his voice (avatar/avatar-speech-1-b.mp3)
            from where he stands, glitching him while he speaks, with a speech
            bubble over his head showing each line as he says it (cues in
-           avatar/Avatar-speech-1.captions.json: edit there if the line is
+           avatar/avatar-speech-1-b.captions.json: edit there if the line is
            re-recorded), and a second click stops it. guide-avatar-spawn stands it relative to #rig when
            the scene loads, on the floor, with a soft contact shadow under the
            feet: 4.3 m ahead and 1.6 m left puts it beside the doorway in the
@@ -1991,10 +2012,10 @@
            – The Lottery of Forgotten Dreams!" — and from then on it is also
            what a click plays. -->
       <a-entity id="guide-avatar"
-                guide-avatar="src: #avatar-video; height: 1.95; sound: avatar/Avatar-speech-1.mp3;
-                              captions: avatar/Avatar-speech-1.captions.json;
-                              backSound: avatar/Avatar-speech-5.mp3;
-                              backCaptions: avatar/Avatar-speech-5.captions.json;
+                guide-avatar="src: #avatar-video; height: 1.95; sound: avatar/avatar-speech-1-b.mp3;
+                              captions: avatar/avatar-speech-1-b.captions.json;
+                              backSound: avatar/avatar-speech-5-b.mp3;
+                              backCaptions: avatar/avatar-speech-5-b.captions.json;
                               backOn: zoneareturned; backDelay: 1000"
                 guide-avatar-spawn="distance: 4.3; lateral: -1.6"></a-entity>
       <!-- GUIDE ARROWS: hot-pink chevrons on the floor from the avatar's feet,
@@ -2055,10 +2076,10 @@
         id="guide-avatar-a"
         position="20.2 0 0"
         guide-avatar="src: #avatar-a-video; height: 1.95;
-                      sound: avatar/Avatar-speech-6.mp3;
-                      captions: avatar/Avatar-speech-6.captions.json;
-                      doneSound: avatar/Avatar-speech-7.mp3;
-                      doneCaptions: avatar/Avatar-speech-7.captions.json;
+                      sound: avatar/avatar-speech-6-b.mp3;
+                      captions: avatar/avatar-speech-6-b.captions.json;
+                      doneSound: avatar/avatar-speech-7-b.mp3;
+                      doneCaptions: avatar/avatar-speech-7-b.captions.json;
                       doneOn: zonebreturned"
       ></a-entity>
       <!-- ...and his arrows, after he has spoken: across the square to the
@@ -2209,8 +2230,8 @@
 
     <!-- Focus-view controllers, at END of <body> so the DOM/scene exist.
          focus-click in components.js routes to whichever is appropriate. -->
-    <script src="js/focus-desktop.js?v=20261130-1420"></script>
-    <script src="js/focus-vr.js?v=20261130-1420"></script>
+    <script src="js/focus-desktop.js?v=20261201-0706"></script>
+    <script src="js/focus-vr.js?v=20261201-0706"></script>
 
     <!-- Start-screen gate. While the scene loads the buttons are disabled
          and the dot pulses; on `loaded` the dot goes and the buttons wake.
