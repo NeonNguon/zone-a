@@ -751,6 +751,8 @@ AFRAME.registerComponent("map-focus", {
 
   open: function (target) {
     if (this.focused || this.vrBusy() || this.busy) return;
+    // A soft bell in the hall, one note per sphere (js/map-room-audio.js).
+    if (window.MapRoomSound) window.MapRoomSound.chime(Number(target.dataset.index) || 0);
     if (this.el.sceneEl.is("vr-mode")) {
       this.mode = "vr";
       this.focusVR(target);

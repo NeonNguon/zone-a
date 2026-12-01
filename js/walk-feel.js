@@ -297,6 +297,9 @@ AFRAME.registerComponent("walk-feel", {
       tail = pan;
     }
     tail.connect(a.out);
+    // In the map room, every step also rings in its hall (js/map-room-audio.js;
+    // the hook does nothing anywhere else).
+    if (window.MapRoomSound) window.MapRoomSound.send(tail, "steps");
 
     const list = this.listFor(vr);
     const files = this.files(list);
