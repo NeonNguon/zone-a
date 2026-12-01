@@ -1,9 +1,9 @@
 {
-  "source": "CARTO Positron (light_all) raster tiles over OpenStreetMap data",
-  "attribution": "© OpenStreetMap contributors © CARTO",
-  "zoom": 14,
-  "widthPx": 2936,
-  "heightPx": 3710,
+  "source": "OpenStreetMap data (Overpass API), drawn by tools/bake-osm-map.js",
+  "attribution": "Map data from OpenStreetMap, available under the Open Database License",
+  "zoom": null,
+  "widthPx": 4862,
+  "heightPx": 6144,
   "mercator": {
     "x0": 0.7961375713348389,
     "y0": 0.4696197509765625,
@@ -17,6 +17,18 @@
     "south": 10.558190768467755
   },
   "aspect": 0.7913746630727763,
+  "overview": {
+    "file": "assets/zone-b-map-saigon.jpg",
+    "widthPx": 2048,
+    "heightPx": 2588
+  },
+  "tiles": {
+    "rows": 2,
+    "cols": 2,
+    "widthPx": 2431,
+    "heightPx": 3072,
+    "pattern": "assets/zone-b-map/tile-{row}-{col}.png"
+  },
   "points": [
     {
       "id": "991427",
