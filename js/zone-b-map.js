@@ -251,7 +251,15 @@ AFRAME.registerComponent("map-board", {
         const mesh = plane.getObject3D("mesh");
         const renderer = this.el.sceneEl.renderer;
         if (mesh && mesh.material && mesh.material.map && renderer) {
-          renderer.initTexture(mesh.material.map);
+          // Seen at a grazing angle across a floor 28 m deep: without
+          // anisotropic filtering the far streets smear into mush. Mipmaps
+          // stay on (three's default), and the colours are sRGB.
+          const map = mesh.material.map;
+          map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          map.generateMipmaps = true;
+          map.colorSpace = THREE.SRGBColorSpace;
+          map.needsUpdate = true;
+          renderer.initTexture(map);
         }
       },
       { once: true }
