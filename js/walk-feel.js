@@ -35,7 +35,11 @@
 //   screenStride 2.2  metres per step on a screen (wasd walks at ~5 m/s)
 //   bobHeight  0.05   metres, the bob's depth (off under prefers-reduced-motion)
 //   volume     0.3    footstep level (the guides and memories play at ~1)
-//   sounds     ""     comma-separated audio files; "" = synthesised steps
+//   outdoorSounds  audio/steps/park-1..11.wav      steps on the park's ground
+//   indoorSounds   audio/steps/terrazzo-1..8.wav   steps indoors (rooms,
+//                  hallways, the apartment building, the map)
+//   sounds     ""     comma-separated files used EVERYWHERE instead of the
+//                     two above; all empty = synthesised steps
 //   maxSpeed   15     m/s; anything faster in one frame is a jump, not a step
 // ================================================================
 AFRAME.registerComponent("walk-feel", {
@@ -49,7 +53,12 @@ AFRAME.registerComponent("walk-feel", {
     screenStride: { type: "number", default: 2.2 },
     bobHeight: { type: "number", default: 0.05 },
     volume: { type: "number", default: 0.3 },
+    // The recorded footsteps (cut by tools/cut-steps.py): park ground
+    // outdoors, terrazzo indoors (see ground()). `sounds`, when set, is used
+    // everywhere instead. All three empty: the synthesised step.
     sounds: { type: "string", default: "" },
+    outdoorSounds: { type: "string", default: "audio/steps/park-1.wav, audio/steps/park-2.wav, audio/steps/park-3.wav, audio/steps/park-4.wav, audio/steps/park-5.wav, audio/steps/park-6.wav, audio/steps/park-7.wav, audio/steps/park-8.wav, audio/steps/park-9.wav, audio/steps/park-10.wav, audio/steps/park-11.wav" },
+    indoorSounds: { type: "string", default: "audio/steps/terrazzo-1.wav, audio/steps/terrazzo-2.wav, audio/steps/terrazzo-3.wav, audio/steps/terrazzo-4.wav, audio/steps/terrazzo-5.wav, audio/steps/terrazzo-6.wav, audio/steps/terrazzo-7.wav, audio/steps/terrazzo-8.wav" },
     maxSpeed: { type: "number", default: 15 },
   },
 
@@ -82,6 +91,14 @@ AFRAME.registerComponent("walk-feel", {
       }
     }
 
+    // Load the recorded steps once the visitor is in (decoding needs no
+    // running context, only the context itself), so the first step is
+    // never silent.
+    this.sets = {}; // file list -> { buffers, last }
+    this.onStart = () => this.preload();
+    if (this.el.sceneEl.exhibitionStarted) this.preload();
+    else this.el.sceneEl.addEventListener("exhibitionstart", this.onStart, { once: true });
+
     this.onModeSwitch = () => {
       this.hasLast = false; // the measured thing changes: new baseline
       this.endWalk();
@@ -98,6 +115,7 @@ AFRAME.registerComponent("walk-feel", {
   remove: function () {
     this.el.sceneEl.removeEventListener("enter-vr", this.onModeSwitch);
     this.el.sceneEl.removeEventListener("exit-vr", this.onModeSwitch);
+    this.el.sceneEl.removeEventListener("exhibitionstart", this.onStart);
     if (this.motionQuery && this.motionQuery.removeEventListener) {
       this.motionQuery.removeEventListener("change", this.onMotionPref);
     }
@@ -240,7 +258,7 @@ AFRAME.registerComponent("walk-feel", {
   // One foot down.
   footfall: function (vr) {
     this.steps++;
-    if (this.data.steps) this.playStep();
+    if (this.data.steps) this.playStep(vr);
   },
 
   // ---- footsteps ----------------------------------------------------------
@@ -259,7 +277,7 @@ AFRAME.registerComponent("walk-feel", {
     return { ctx: ctx, out: listener.getInput() };
   },
 
-  playStep: function () {
+  playStep: function (vr) {
     const a = this.audio();
     if (!a) return;
     const ctx = a.ctx;
@@ -280,9 +298,10 @@ AFRAME.registerComponent("walk-feel", {
     }
     tail.connect(a.out);
 
-    const files = this.fileList();
+    const list = this.listFor(vr);
+    const files = this.files(list);
     if (files.length) {
-      const buf = this.pickBuffer(ctx, files);
+      const buf = this.pickBuffer(ctx, list);
       if (!buf) return; // still loading: this step is silent, not synthesised
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -328,41 +347,87 @@ AFRAME.registerComponent("walk-feel", {
     return buf;
   },
 
-  fileList: function () {
-    return this.data.sounds
+  files: function (list) {
+    return String(list || "")
       .split(",")
       .map((f) => f.trim())
       .filter(Boolean);
   },
 
-  // A decoded buffer for one of the files, never the same as last time.
-  // Files load (fetch + decode) on first use; until then, null.
-  pickBuffer: function (ctx, files) {
-    if (!this.buffers || this.buffersFor !== this.data.sounds) {
-      this.buffersFor = this.data.sounds;
-      this.buffers = files.map(() => null);
-      this.lastPick = -1;
-      files.forEach((url, i) => {
-        fetch(url)
-          .then((r) => {
-            if (!r.ok) throw new Error("HTTP " + r.status);
-            return r.arrayBuffer();
-          })
-          .then((data) => ctx.decodeAudioData(data))
-          .then((buf) => {
-            if (this.buffersFor === this.data.sounds) this.buffers[i] = buf;
-          })
-          .catch((e) => console.warn("walk-feel: could not load " + url, e));
-      });
+  // INDOORS: in the apartment building or on the map (both sub-spaces), or
+  // inside one of the floorplan's rooms or hallways (rig-collision's own
+  // walkable rectangles, tagged room:… / hall:…). Anywhere else on the main
+  // floor — the park's square and lawn — is OUTDOORS.
+  indoors: function () {
+    const shown = (id, name) => {
+      const el = document.getElementById(id);
+      const c = el && el.components && el.components[name];
+      return !!(c && c.data.shown);
+    };
+    if (shown("zone-a-corridor", "corridor-root") || shown("zone-b-map", "zone-b-map-root")) {
+      return true;
     }
+    const col = this.el.components["rig-collision"];
+    const rects = col && col.rects;
+    if (!rects) return true;
+    const p = this.camEl.object3D.getWorldPosition(this._probe || (this._probe = new THREE.Vector3()));
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      if (!r.tag || !(r.tag.indexOf("room:") === 0 || r.tag.indexOf("hall:") === 0)) continue;
+      // A little margin: the walkable rects stop a body-width short of walls.
+      if (p.x >= r.x0 - 0.5 && p.x <= r.x1 + 0.5 && p.z >= r.z0 - 0.5 && p.z <= r.z1 + 0.5) {
+        return true;
+      }
+    }
+    return false;
+  },
+
+  // The file list for this footfall.
+  listFor: function () {
+    if (this.data.sounds) return this.data.sounds;
+    return this.indoors() ? this.data.indoorSounds : this.data.outdoorSounds;
+  },
+
+  preload: function () {
+    const listener = window.AudioKit && AudioKit.getListener();
+    const ctx = listener && listener.context;
+    if (!ctx) return;
+    [this.data.sounds, this.data.outdoorSounds, this.data.indoorSounds].forEach((l) => {
+      if (l) this.loadSet(ctx, l);
+    });
+  },
+
+  // One file list's decoded buffers, loading (fetch + decode) on first use.
+  loadSet: function (ctx, list) {
+    if (this.sets[list]) return this.sets[list];
+    const files = this.files(list);
+    const set = { buffers: files.map(() => null), last: -1 };
+    this.sets[list] = set;
+    files.forEach((url, i) => {
+      fetch(url)
+        .then((r) => {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.arrayBuffer();
+        })
+        .then((data) => ctx.decodeAudioData(data))
+        .then((buf) => (set.buffers[i] = buf))
+        .catch((e) => console.warn("walk-feel: could not load " + url, e));
+    });
+    return set;
+  },
+
+  // A decoded buffer from the list, never the same as last time; null
+  // while none has loaded yet.
+  pickBuffer: function (ctx, list) {
+    const set = this.loadSet(ctx, list);
     const ready = [];
-    this.buffers.forEach((b, i) => {
-      if (b && (i !== this.lastPick || this.buffers.length === 1)) ready.push(i);
+    set.buffers.forEach((b, i) => {
+      if (b && (i !== set.last || set.buffers.length === 1)) ready.push(i);
     });
     if (!ready.length) return null;
     const i = ready[Math.floor(Math.random() * ready.length)];
-    this.lastPick = i;
-    return this.buffers[i];
+    set.last = i;
+    return set.buffers[i];
   },
 
   still: function (dt) {
