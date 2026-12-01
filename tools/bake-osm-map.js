@@ -83,7 +83,7 @@ const STYLE = {
     canal: { color: "#c0c7cb", width: 3.5 },
   },
 
-  park: { fill: "#dde6d5" }, // a light sage green: visible, still soft
+  park: { fill: "#eeeeee" }, // very subtle: barely off the paper (kept grey: tinting it would invite every other kind of greenery)
 
   // aeroway=runway: Tan Son Nhat's strips, ~45 m wide in reality (~8 px at
   // this scale); a quiet grey under the roads, square-ended.
