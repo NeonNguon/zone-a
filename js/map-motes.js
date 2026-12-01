@@ -31,6 +31,8 @@
 //   speed    upward drift, metres/s     twinkle  0 steady .. 1 fades fully
 //   radius   metres around you          height   metres of air above the floor
 //   fade     seconds to fade in / out
+//   catchLight  how much brighter a mote gets inside a light shaft (0 = off;
+//            the shafts are published by js/map-shafts.js as window.MapLight)
 // ================================================================
 AFRAME.registerComponent("map-motes", {
   schema: {
@@ -46,6 +48,7 @@ AFRAME.registerComponent("map-motes", {
     radius: { type: "number", default: 10 },
     height: { type: "number", default: 6 },
     fade: { type: "number", default: 2.0 },
+    catchLight: { type: "number", default: 2.0 },
   },
 
   init: function () {
@@ -132,6 +135,16 @@ AFRAME.registerComponent("map-motes", {
         uSpeed: { value: 0.05 },
         uTwinkle: { value: 0.7 },
         uFade: { value: 0 },
+        // The light shafts (window.MapLight), world space; up to 8.
+        uBeamCount: { value: 0 },
+        uBeamBase: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+        uBeamAxis: { value: Array.from({ length: 8 }, () => new THREE.Vector3(0, 1, 0)) },
+        uR0: { value: 1 },
+        uR1: { value: 1 },
+        uBH: { value: 1 },
+        uBeamFade: { value: 0 },
+        uCatch: { value: 2 },
+        uBeamColor: { value: new THREE.Color(1, 1, 1) },
       },
       vertexShader: `
         attribute float aPhase;
@@ -140,6 +153,10 @@ AFRAME.registerComponent("map-motes", {
         varying vec3 vColor;
         uniform float uTime, uFloor, uSize, uScale, uOpacity, uSpeed, uTwinkle, uFade;
         uniform vec3 uCam, uBox;
+        uniform float uBeamCount, uR0, uR1, uBH, uBeamFade, uCatch;
+        uniform vec3 uBeamBase[8];
+        uniform vec3 uBeamAxis[8];
+        uniform vec3 uBeamColor;
         varying float vAlpha;
         void main() {
           float t = uTime;
@@ -165,6 +182,21 @@ AFRAME.registerComponent("map-motes", {
                      * (1.0 - smoothstep(uBox.y - 1.5, uBox.y, r.y));
           vAlpha = uOpacity * uFade * tw * edge;
           vColor = aColor;
+          // CATCHING THE LIGHT: inside a shaft (its cone at this height,
+          // softly towards the edge) a mote brightens and warms.
+          float light = 0.0;
+          for (int i = 0; i < 8; i++) {
+            if (float(i) >= uBeamCount) break;
+            vec3 dd = w - uBeamBase[i];
+            float s = dot(dd, uBeamAxis[i]);
+            if (s < 0.0 || s > uBH) continue;
+            float rad = mix(uR0, uR1, s / uBH);
+            float perp = length(dd - s * uBeamAxis[i]);
+            light += 1.0 - smoothstep(0.35 * rad, rad, perp);
+          }
+          light = min(1.0, light) * uBeamFade;
+          vAlpha *= 1.0 + uCatch * light;
+          vColor = mix(aColor, uBeamColor, 0.5 * light);
           gl_PointSize = clamp(uSize * aScale * uScale / max(0.1, -mv.z), 1.0, 32.0);
         }
       `,
@@ -177,7 +209,7 @@ AFRAME.registerComponent("map-motes", {
           float a = 1.0 - smoothstep(0.0, 1.0, d);
           a *= a;
           if (a * vAlpha < 0.003) discard;
-          gl_FragColor = vec4(vColor, a * vAlpha);
+          gl_FragColor = vec4(vColor, min(1.0, a * vAlpha));
         }
       `,
       transparent: true,
@@ -211,6 +243,23 @@ AFRAME.registerComponent("map-motes", {
 
     const u = this.points.material.uniforms;
     u.uFade.value = this.fadeNow;
+    // The shafts, as js/map-shafts.js published them this frame.
+    const M = window.MapLight;
+    if (M && M.count > 0 && this.data.catchLight > 0) {
+      u.uBeamCount.value = M.count;
+      for (let i = 0; i < M.count; i++) {
+        u.uBeamBase.value[i].copy(M.base[i]);
+        u.uBeamAxis.value[i].copy(M.axis[i]);
+      }
+      u.uR0.value = M.r0;
+      u.uR1.value = M.r1;
+      u.uBH.value = M.h;
+      u.uBeamFade.value = M.fade;
+      u.uBeamColor.value.copy(M.color);
+      u.uCatch.value = this.data.catchLight;
+    } else {
+      u.uBeamCount.value = 0;
+    }
     u.uTime.value = (t / 1000) % 3600; // an hour's wrap keeps sin() precise
     const scene = this.el.sceneEl;
     const cam = scene.camera;

@@ -135,7 +135,7 @@ AFRAME.registerComponent("map-board", {
     this.sphereGeo = null;
     this.hitGeo = null;
     this.hitMat = null;
-    this.materials = {}; // palette color -> shared MeshBasicMaterial
+    this.materials = {}; // sphere index -> its own MeshBasicMaterial
     this.placements = null; // [{x, z, id, file, title, color}] local frame
     this.built = false;
 
@@ -304,20 +304,19 @@ AFRAME.registerComponent("map-board", {
       };
     });
 
-    // --- visual spheres: ONE low-poly unit geometry + ONE material per
-    // palette color, shared across all 100 meshes (10 materials, 100 cheap
-    // meshes, zero per-frame work) — negligible next to the wall's 100 tiles.
+    // --- visual spheres: ONE low-poly unit geometry, and ONE small material
+    // PER SPHERE (its own colour, kept in userData.base) so each can be lit on
+    // its own: js/map-shafts.js dims them with the room and brightens the ones
+    // a beam passes over. Still 100 cheap meshes, the same draw calls.
     this.sphereGeo = new THREE.SphereGeometry(1, 12, 8);
     this.sphereGroup = new THREE.Group();
     const r = d.sphereRadius;
     const y = d.yLift + d.hoverHeight;
     this.placements.forEach((p) => {
-      let mat = this.materials[p.color];
-      if (!mat) {
-        mat = new THREE.MeshBasicMaterial({ color: p.color });
-        this.materials[p.color] = mat;
-      }
+      const mat = new THREE.MeshBasicMaterial({ color: p.color });
+      this.materials[this.placements.indexOf(p)] = mat;
       const m = new THREE.Mesh(this.sphereGeo, mat);
+      m.userData.base = new THREE.Color(p.color); // the unlit colour
       m.scale.setScalar(r);
       m.position.set(p.x, y, p.z);
       this.sphereGroup.add(m);
