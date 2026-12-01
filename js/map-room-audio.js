@@ -40,7 +40,7 @@ AFRAME.registerComponent("map-room-audio", {
   init: function () {
     // TEMPORARY DEBUG SWITCH (remove after the VR bisect): ?nomapsound turns
     // the whole component off — no gesture listeners, no tick work.
-    this.debugOff = /[?&]nomapsound(?![a-z])/.test(location.search);
+    this.debugOff = /[?&]nomapsound(?![a-z])/.test(location.search) || (function(){try{return localStorage.getItem('debug-nomapsound')==='1'}catch(e){return false}})();
     if (this.debugOff) {
       console.log("[map room audio] off (?nomapsound)");
       this.dropGesture = function () {};
