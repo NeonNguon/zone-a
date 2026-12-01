@@ -130,7 +130,7 @@ AFRAME.registerComponent("map-board", {
   ],
 
   init: function () {
-    this.planeEl = null;
+    this.planeEls = []; // the map's tile planes (2x2)
     this.targets = []; // invisible hit-target entities (one per location)
     this.sphereGroup = null; // THREE.Group of the visual sphere meshes
     this.sphereGeo = null;
@@ -224,46 +224,63 @@ AFRAME.registerComponent("map-board", {
     // the wall line (local -z = behind), extending north away from spawn.
     const centerZ = -(d.gapBehindWall + depth / 2);
 
-    // --- base plane: the baked street map, unlit like the rest of the
-    // exhibition, lifted slightly off the floor against z-fighting (the same
-    // trick as the contact cues).
-    const plane = document.createElement("a-plane");
-    plane.setAttribute("width", width);
-    plane.setAttribute("height", depth);
-    plane.setAttribute("position", `0 ${d.yLift} ${centerZ}`);
-    plane.setAttribute("rotation", "-90 0 0"); // flat; texture top -> local -z
-    plane.setAttribute(
-      "material",
-      `src: url(${d.texture}); shader: flat; ` +
-        `opacity: ${d.basePlaneOpacity}; ` +
-        `transparent: ${d.basePlaneOpacity < 1}`
-    );
-    this.el.appendChild(plane);
-    this.planeEl = plane;
+    // --- the map itself: a 2x2 grid of tiles (tools/bake-osm-map.js), one
+    // plane each, edge to edge over exactly the footprint the single plane
+    // had: row 0 is the NORTH half (local -z, away from the arrival edge),
+    // column 0 the WEST half. Unlit like the rest of the exhibition, lifted
+    // slightly off the floor against z-fighting (the contact cues' trick).
+    // Without a `tiles` entry in the sidecar: the old single texture.
+    const tiles = sc.tiles || { rows: 1, cols: 1 };
+    const tileUrl = (r, c) =>
+      sc.tiles ? tiles.pattern.replace("{row}", r).replace("{col}", c) : d.texture;
+    const tw = width / tiles.cols;
+    const th = depth / tiles.rows;
+    this.planeEls = [];
+    for (let r = 0; r < tiles.rows; r++) {
+      for (let c = 0; c < tiles.cols; c++) {
+        const plane = document.createElement("a-plane");
+        plane.setAttribute("width", tw);
+        plane.setAttribute("height", th);
+        plane.setAttribute(
+          "position",
+          `${-width / 2 + (c + 0.5) * tw} ${d.yLift} ${centerZ - depth / 2 + (r + 0.5) * th}`
+        );
+        plane.setAttribute("rotation", "-90 0 0"); // flat; texture top -> local -z
+        plane.setAttribute(
+          "material",
+          `src: url(${tileUrl(r, c)}); shader: flat; ` +
+            `opacity: ${d.basePlaneOpacity}; ` +
+            `transparent: ${d.basePlaneOpacity < 1}`
+        );
+        this.el.appendChild(plane);
+        this.planeEls.push(plane);
 
-    // Force the map texture onto the GPU as soon as it decodes, even while
-    // the whole assembly is hidden (visible:false skips rendering, and an
-    // unrendered texture would otherwise upload — and hitch — on the first
-    // frame after teleporting in).
-    plane.addEventListener(
-      "materialtextureloaded",
-      () => {
-        const mesh = plane.getObject3D("mesh");
-        const renderer = this.el.sceneEl.renderer;
-        if (mesh && mesh.material && mesh.material.map && renderer) {
-          // Seen at a grazing angle across a floor 28 m deep: without
-          // anisotropic filtering the far streets smear into mush. Mipmaps
-          // stay on (three's default), and the colours are sRGB.
-          const map = mesh.material.map;
-          map.anisotropy = renderer.capabilities.getMaxAnisotropy();
-          map.generateMipmaps = true;
-          map.colorSpace = THREE.SRGBColorSpace;
-          map.needsUpdate = true;
-          renderer.initTexture(map);
-        }
-      },
-      { once: true }
-    );
+        // Each texture onto the GPU as soon as it decodes, even while the
+        // whole assembly is hidden (visible:false skips rendering, and an
+        // unrendered texture would otherwise upload — and hitch — on the
+        // first frame after teleporting in). Seen at a grazing angle across
+        // a floor 28 m deep: maximum anisotropy, mipmaps, sRGB; clamped at
+        // the edges so neighbouring tiles meet without a seam.
+        plane.addEventListener(
+          "materialtextureloaded",
+          () => {
+            const mesh = plane.getObject3D("mesh");
+            const renderer = this.el.sceneEl.renderer;
+            if (mesh && mesh.material && mesh.material.map && renderer) {
+              const map = mesh.material.map;
+              map.wrapS = THREE.ClampToEdgeWrapping;
+              map.wrapT = THREE.ClampToEdgeWrapping;
+              map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+              map.generateMipmaps = true;
+              map.colorSpace = THREE.SRGBColorSpace;
+              map.needsUpdate = true;
+              renderer.initTexture(map);
+            }
+          },
+          { once: true }
+        );
+      }
+    }
 
     // --- project the 100 points into the plane's local frame via the
     // sidecar's EXACT bbox (texture corners and spheres share one truth).
@@ -343,10 +360,10 @@ AFRAME.registerComponent("map-board", {
   },
 
   teardown: function () {
-    if (this.planeEl && this.planeEl.parentNode) {
-      this.planeEl.parentNode.removeChild(this.planeEl);
-    }
-    this.planeEl = null;
+    (this.planeEls || []).forEach(function (pl) {
+      if (pl.parentNode) pl.parentNode.removeChild(pl);
+    });
+    this.planeEls = [];
     this.targets.forEach((t) => t.parentNode && t.parentNode.removeChild(t));
     this.targets = [];
     if (this.halos) this.clearHighlights();
