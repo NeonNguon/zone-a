@@ -231,9 +231,7 @@ AFRAME.registerComponent("map-board", {
     // slightly off the floor against z-fighting (the contact cues' trick).
     // The sidecar's `tiles` entry (written by the bake) is the only source;
     // without it there is no map to draw.
-    // TEMPORARY DEBUG SWITCH (remove after the VR bisect): ?nomap skips the
-    // four tile textures entirely — no planes, nothing loaded to the GPU.
-    const tiles = (/[?&]nomap(?![a-z])/.test(location.search) || (function(){try{return localStorage.getItem('debug-nomap')==='1'}catch(e){return false}})()) ? { rows: 0, cols: 1, pattern: "" } : sc.tiles;
+    const tiles = sc.tiles;
     if (!tiles) {
       console.warn("map-board: sidecar has no `tiles` entry; rebake with tools/bake-osm-map.js");
       return;

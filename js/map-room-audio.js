@@ -38,15 +38,6 @@ AFRAME.registerComponent("map-room-audio", {
   },
 
   init: function () {
-    // TEMPORARY DEBUG SWITCH (remove after the VR bisect): ?nomapsound turns
-    // the whole component off — no gesture listeners, no tick work.
-    this.debugOff = /[?&]nomapsound(?![a-z])/.test(location.search) || (function(){try{return localStorage.getItem('debug-nomapsound')==='1'}catch(e){return false}})();
-    if (this.debugOff) {
-      console.log("[map room audio] off (?nomapsound)");
-      this.dropGesture = function () {};
-      this.onVisibility = function () {};
-      return;
-    }
     this.built = false;
     this.open = false; // is the map room showing
     this.gestured = false;
@@ -67,7 +58,7 @@ AFRAME.registerComponent("map-room-audio", {
     this.onVisibility = () => {
       if (!this.built) return;
       if (document.hidden) this.el_.pause();
-      else if (this.open) this.play();
+      else if (this.open) this.startMedia();
     };
     document.addEventListener("visibilitychange", this.onVisibility);
   },
@@ -110,13 +101,18 @@ AFRAME.registerComponent("map-room-audio", {
     g.linearRampToValueAtTime(to, now + Math.max(0.01, secs));
   },
 
-  play: function () {
+  // NOT `play`: play() / pause() are A-Frame's own lifecycle methods, called
+  // on every component when the scene starts — overriding play() here once
+  // crashed scene start-up (no audio element yet) and stopped every entity
+  // after the map from ticking (VR movement, lasers, the avatars).
+  startMedia: function () {
+    if (!this.el_) return;
     const p = this.el_.play();
     if (p && p.catch) p.catch(function () {}); // autoplay refusal: stay silent
   },
 
   tick: function () {
-    if (this.debugOff || !this.data.enabled) return;
+    if (!this.data.enabled) return;
     const want = this.inRoom();
     if (want && !this.built) {
       if (!this.gestured || !this.build()) return;
@@ -125,7 +121,7 @@ AFRAME.registerComponent("map-room-audio", {
     this.open = want;
     clearTimeout(this.pauseTimer);
     if (want) {
-      this.play();
+      this.startMedia();
       this.ramp(this.data.volume, this.data.fadeIn);
     } else {
       this.ramp(0, this.data.fadeOut);

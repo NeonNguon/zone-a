@@ -438,35 +438,6 @@
       <!-- Which build this is (tools/stamp-build.py writes it), so a headset
            showing an old cached copy is obvious at a glance. -->
       <p class="build" id="build-stamp">build 20261201-1338</p>
-      <!-- TEMPORARY DEBUG (remove after the VR bisect): tap to switch the new
-           map tiles / map room sound off, saved in localStorage, page reloads.
-           Read by js/zone-b-map.js and js/map-room-audio.js. -->
-      <div id="debug-bisect" style="margin:6px 0 10px;font:13px/1.4 monospace;color:#c33">
-        <span id="debug-state"></span><br />
-        <button type="button" data-dbg="map">Map off</button>
-        <button type="button" data-dbg="sound">Sound off</button>
-        <button type="button" data-dbg="both">Both off</button>
-        <button type="button" data-dbg="reset">Reset</button>
-      </div>
-      <script>
-        (function () {
-          var K = { map: "debug-nomap", sound: "debug-nomapsound" };
-          var get = function (k) { try { return localStorage.getItem(k) === "1"; } catch (e) { return false; } };
-          var set = function (k, v) { try { v ? localStorage.setItem(k, "1") : localStorage.removeItem(k); } catch (e) {} };
-          var m = get(K.map), s = get(K.sound);
-          document.getElementById("debug-state").textContent =
-            "TEST: map " + (m ? "OFF" : "on") + " / sound " + (s ? "OFF" : "on");
-          document.querySelectorAll("#debug-bisect button").forEach(function (b) {
-            b.addEventListener("click", function (e) {
-              e.stopPropagation();
-              var w = b.getAttribute("data-dbg");
-              set(K.map, w === "map" || w === "both");
-              set(K.sound, w === "sound" || w === "both");
-              location.reload();
-            });
-          });
-        })();
-      </script>
       <div id="splash-controls"></div>
       <div class="splash-buttons">
         <div class="loading-dot" aria-hidden="true"></div>
