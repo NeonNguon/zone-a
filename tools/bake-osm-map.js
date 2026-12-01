@@ -97,9 +97,9 @@ const STYLE = {
   labels: {
     font: "fonts/BeVietnamPro-Medium.ttf",
     capRatio: 0.7, // cap height / font size of the face
-    river: { color: "#8c9ea3", tracking: 0.28 }, // tracking: extra spacing, x font size
-    district: { color: "#9a9083", tracking: 0.22 },
-    street: { color: "#a0968a", tracking: 0.12 },
+    river: { color: "#3f5a63", tracking: 0.28 }, // dark blue-grey; tracking: extra spacing, x font size
+    district: { color: "#2f2a25", tracking: 0.22 }, // warm near-black, the strongest level
+    street: { color: "#4a433b", tracking: 0.12 }, // dark warm grey, one step quieter
   },
 
   attribution: {
