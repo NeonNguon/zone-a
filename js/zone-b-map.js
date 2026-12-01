@@ -1,8 +1,8 @@
 // ================================================================
 // Zone B — floor map: the "100 locations" dataset as a large walkable street
-// map on the floor BEHIND the 100-image wall. A pale Saigon street map (CARTO
-// Positron, baked OFFLINE by tools/bake-map-texture.js — no runtime tile
-// fetching) lies flat on the floor; one colored sphere floats above each of
+// map on the floor BEHIND the 100-image wall. A pale Saigon street map (drawn
+// from OpenStreetMap data, baked OFFLINE by tools/bake-osm-map.js into a 2x2
+// grid of tiles — no runtime tile fetching) lies flat on the floor; one colored sphere floats above each of
 // the 100 real coordinates; a contact cue on the map grounds each sphere;
 // clicking a sphere reveals its artwork image (same focus grammar as the wall).
 //
@@ -122,7 +122,7 @@ AFRAME.registerComponent("map-board", {
   },
 
   // Deterministic per-index palette (locations.json carries no colors):
-  // saturated hues that read clearly on the pale Positron map. Assigned by
+  // saturated hues that read clearly on the pale street map. Assigned by
   // index modulo — stable across loads, never random.
   PALETTE: [
     "#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4",

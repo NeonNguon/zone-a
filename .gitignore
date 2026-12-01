@@ -1,6 +1,4 @@
-# One-time bake artifacts that must never be committed: the raw tile cache
-# (re-fetchable, large) and the bake script's dependencies.
-tools/tile-cache/
+# The bake scripts' dependencies, never committed.
 tools/node_modules/
 tools/package-lock.json
 
@@ -13,5 +11,6 @@ tools/package-lock.json
 # of the repo because they are third-party photographs, not project assets.
 reference/
 
-# The OSM map bake's raw Overpass cache (re-fetchable, large).
+# The OSM map bake's raw data cache: the Geofabrik extract, the cut-out
+# area and any Overpass responses (re-fetchable, large).
 tools/.cache/

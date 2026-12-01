@@ -1776,8 +1776,10 @@
 
       <!-- ============================================================
            ZONE B FLOOR MAP — the "100 locations" dataset as a walkable street
-           map: a pale Saigon street map (baked offline by
-           tools/bake-map-texture.js — no runtime tile fetching) flat on the
+           map: a pale Saigon street map drawn from OpenStreetMap data
+           (baked offline by tools/bake-osm-map.js into a 2x2 grid of PNG
+           tiles, assets/zone-b-map/, plus an SVG master and the overview
+           JPEG Terminal A shows; no runtime tile fetching) flat on the
            floor, 100 colored spheres above their real coordinates, grounded
            by small contact cues; clicking a sphere reveals its artwork (the
            wall's focus grammar, by-ID image mapping).
