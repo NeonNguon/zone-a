@@ -165,6 +165,129 @@ AFRAME.registerComponent("walk-feel", {
   // One foot down.
   footfall: function (vr) {
     this.steps++;
+    if (this.data.steps) this.playStep();
+  },
+
+  // ---- footsteps ----------------------------------------------------------
+  // Non-positional, through AudioKit's one AudioContext (js/audio.js) into
+  // its listener's input, so it follows the page's master level; never a
+  // second context. Silent until that context is running (it resumes in
+  // the visitor's first click). With `sounds` set, one of those files at
+  // random (never the same twice running); without, a synthesised
+  // footfall: a short low thump of filtered noise with a fast decay, and a
+  // fainter scuff over it. Either way each step varies a little in pitch
+  // and level, and alternates slightly left / right.
+  audio: function () {
+    const listener = window.AudioKit && AudioKit.getListener();
+    const ctx = listener && listener.context;
+    if (!ctx || ctx.state !== "running") return null;
+    return { ctx: ctx, out: listener.getInput() };
+  },
+
+  playStep: function () {
+    const a = this.audio();
+    if (!a) return;
+    const ctx = a.ctx;
+    const now = ctx.currentTime;
+    this.side = this.side === 1 ? -1 : 1;
+    const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+    const level = this.data.volume * rand(0.8, 1);
+    const rate = rand(0.9, 1.1);
+
+    // The step's own little chain: [source] -> gain -> pan -> listener.
+    const gain = ctx.createGain();
+    let tail = gain;
+    if (ctx.createStereoPanner) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = 0.12 * this.side;
+      gain.connect(pan);
+      tail = pan;
+    }
+    tail.connect(a.out);
+
+    const files = this.fileList();
+    if (files.length) {
+      const buf = this.pickBuffer(ctx, files);
+      if (!buf) return; // still loading: this step is silent, not synthesised
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      gain.gain.value = level;
+      src.connect(gain);
+      src.start(now);
+      return;
+    }
+
+    // Synthesised: a low thump and a faint scuff, from one noise buffer.
+    const noise = this.noiseBuffer(ctx);
+    const voice = (type, freq, q, peak, decay) => {
+      const src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.playbackRate.value = rate;
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq * rate;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(peak, now + 0.006); // soft attack
+      g.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+      src.connect(f).connect(g).connect(gain);
+      src.start(now, Math.random() * 0.1);
+      src.stop(now + decay + 0.02);
+    };
+    gain.gain.value = level;
+    // (Low-passed noise is quiet: these gains bring a step to ~16 dB under
+    // the guides' voices at volume 0.3.)
+    voice("lowpass", rand(220, 300), 0.9, 5.0, rand(0.11, 0.15)); // the heel
+    voice("bandpass", rand(1100, 1500), 0.7, 0.8, rand(0.06, 0.09)); // the scuff
+  },
+
+  // White noise, 0.25 s, made once per context.
+  noiseBuffer: function (ctx) {
+    if (this._noise && this._noise.ctx === ctx) return this._noise.buf;
+    const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.25), ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    this._noise = { ctx: ctx, buf: buf };
+    return buf;
+  },
+
+  fileList: function () {
+    return this.data.sounds
+      .split(",")
+      .map((f) => f.trim())
+      .filter(Boolean);
+  },
+
+  // A decoded buffer for one of the files, never the same as last time.
+  // Files load (fetch + decode) on first use; until then, null.
+  pickBuffer: function (ctx, files) {
+    if (!this.buffers || this.buffersFor !== this.data.sounds) {
+      this.buffersFor = this.data.sounds;
+      this.buffers = files.map(() => null);
+      this.lastPick = -1;
+      files.forEach((url, i) => {
+        fetch(url)
+          .then((r) => {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.arrayBuffer();
+          })
+          .then((data) => ctx.decodeAudioData(data))
+          .then((buf) => {
+            if (this.buffersFor === this.data.sounds) this.buffers[i] = buf;
+          })
+          .catch((e) => console.warn("walk-feel: could not load " + url, e));
+      });
+    }
+    const ready = [];
+    this.buffers.forEach((b, i) => {
+      if (b && (i !== this.lastPick || this.buffers.length === 1)) ready.push(i);
+    });
+    if (!ready.length) return null;
+    const i = ready[Math.floor(Math.random() * ready.length)];
+    this.lastPick = i;
+    return this.buffers[i];
   },
 
   still: function (dt) {
