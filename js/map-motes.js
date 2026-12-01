@@ -24,7 +24,10 @@
 // TUNABLES (index.html, on #zone-b-map), all live:
 //   enabled  false = no motes at all (the off switch)
 //   count    how many (rebuilds)        size     mote diameter, metres
-//   opacity  how strong at most         color    their colour
+//   opacity  how strong at most         color    their colour (one colour)
+//   colors   "spheres" = each mote one of the map spheres' colours
+//            (map-board's PALETTE); or a comma list of colours; "" = `color`
+//   pastel   0 = the colours as they are .. 1 = white (softens a palette)
 //   speed    upward drift, metres/s     twinkle  0 steady .. 1 fades fully
 //   radius   metres around you          height   metres of air above the floor
 //   fade     seconds to fade in / out
@@ -36,6 +39,8 @@ AFRAME.registerComponent("map-motes", {
     size: { type: "number", default: 0.02 },
     opacity: { type: "number", default: 0.55 },
     color: { type: "color", default: "#ffe2a8" },
+    colors: { type: "string", default: "" },
+    pastel: { type: "number", default: 0.3 },
     speed: { type: "number", default: 0.05 },
     twinkle: { type: "number", default: 0.7 },
     radius: { type: "number", default: 10 },
@@ -51,7 +56,8 @@ AFRAME.registerComponent("map-motes", {
   },
 
   update: function (oldData) {
-    if (!this.points || this.data.count !== oldData.count) this.build();
+    const rebuilt = !this.points || this.data.count !== oldData.count;
+    if (rebuilt) this.build();
     const u = this.points.material.uniforms;
     const d = this.data;
     u.uSize.value = d.size;
@@ -60,6 +66,37 @@ AFRAME.registerComponent("map-motes", {
     u.uSpeed.value = d.speed;
     u.uTwinkle.value = d.twinkle;
     u.uBox.value.set(d.radius * 2, d.height, d.radius * 2);
+    if (rebuilt || d.color !== oldData.color || d.colors !== oldData.colors || d.pastel !== oldData.pastel) {
+      this.fillColors();
+    }
+  },
+
+  // The palette the motes draw from: the spheres' own colours, a list, or
+  // the one `color`.
+  palette: function () {
+    const d = this.data;
+    let list = [];
+    if (d.colors === "spheres") {
+      const C = AFRAME.components["map-board"];
+      list = (C && C.Component && C.Component.prototype.PALETTE) || [];
+    } else if (d.colors) {
+      list = d.colors.split(",").map((c) => c.trim()).filter(Boolean);
+    }
+    if (!list.length) list = [d.color];
+    const white = new THREE.Color(1, 1, 1);
+    return list.map((c) => new THREE.Color(c).lerp(white, Math.min(1, Math.max(0, d.pastel))));
+  },
+
+  // One colour per mote, at random from the palette; fixed until retuned.
+  fillColors: function () {
+    if (!this.points) return;
+    const attr = this.points.geometry.getAttribute("aColor");
+    const pal = this.palette();
+    for (let i = 0; i < attr.count; i++) {
+      const c = pal[Math.floor(Math.random() * pal.length)];
+      attr.setXYZ(i, c.r, c.g, c.b);
+    }
+    attr.needsUpdate = true;
   },
 
   build: function () {
@@ -80,6 +117,7 @@ AFRAME.registerComponent("map-motes", {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("aPhase", new THREE.BufferAttribute(phase, 1));
     geo.setAttribute("aScale", new THREE.BufferAttribute(scale, 1));
+    geo.setAttribute("aColor", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
 
     const mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -98,6 +136,8 @@ AFRAME.registerComponent("map-motes", {
       vertexShader: `
         attribute float aPhase;
         attribute float aScale;
+        attribute vec3 aColor;
+        varying vec3 vColor;
         uniform float uTime, uFloor, uSize, uScale, uOpacity, uSpeed, uTwinkle, uFade;
         uniform vec3 uCam, uBox;
         varying float vAlpha;
@@ -124,11 +164,12 @@ AFRAME.registerComponent("map-motes", {
                      * smoothstep(0.0, 0.8, r.y)
                      * (1.0 - smoothstep(uBox.y - 1.5, uBox.y, r.y));
           vAlpha = uOpacity * uFade * tw * edge;
+          vColor = aColor;
           gl_PointSize = clamp(uSize * aScale * uScale / max(0.1, -mv.z), 1.0, 32.0);
         }
       `,
       fragmentShader: `
-        uniform vec3 uColor;
+        varying vec3 vColor;
         varying float vAlpha;
         void main() {
           // A soft round glow: bright core, no hard edge.
@@ -136,7 +177,7 @@ AFRAME.registerComponent("map-motes", {
           float a = 1.0 - smoothstep(0.0, 1.0, d);
           a *= a;
           if (a * vAlpha < 0.003) discard;
-          gl_FragColor = vec4(uColor, a * vAlpha);
+          gl_FragColor = vec4(vColor, a * vAlpha);
         }
       `,
       transparent: true,
