@@ -214,6 +214,13 @@ AFRAME.registerComponent("video-screen", {
     this.checkPlay(t);
   },
 
+  // Held paused (the end screen, js/end-screen.js): checkPlay pauses it and
+  // keeps it paused until let go, whatever the distance.
+  hold: function (on) {
+    this.held = !!on;
+    this.nextCheck = 0; // act on it at the next tick
+  },
+
   // Twice a second: near and shown -> (load and) play; otherwise pause.
   checkPlay: function (t) {
     if (t < this.nextCheck || !this.data.src) return;
@@ -234,7 +241,7 @@ AFRAME.registerComponent("video-screen", {
       const r = this.data.playRadius;
       near = this._me.distanceToSquared(this._cam) < r * r;
     }
-    near = near && this.isShown();
+    near = near && this.isShown() && !this.held;
     const v = this.video;
     if (near) {
       if (!this.loaded) {

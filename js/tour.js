@@ -717,6 +717,11 @@
     Tour.index = -1;
     unlock();
     ui("show", false);
+    // opts.silent: no message (the end screen stops a running tour itself).
+    if (opts.silent) {
+      emit("tourend", { completed: false });
+      return;
+    }
     // The End terminal is mentioned only if it is there (it appears once
     // all three works have been visited: a skipped section can mean not).
     const endEl = document.getElementById("end-terminal");

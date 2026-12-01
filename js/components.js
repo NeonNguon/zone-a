@@ -118,6 +118,15 @@ AFRAME.registerComponent("focus-on-click", {
 // ================================================================
 const MOVE_SPEED = 2; // metres per second — calm, walkable gallery pace
 
+// The sticks do nothing while the guided tour moves the visitor
+// (js/tour.js) or the end screen is up (js/end-screen.js).
+function movementLocked() {
+  return !!(
+    (window.Tour && window.Tour.active) ||
+    (window.EndScreen && window.EndScreen.isOpen())
+  );
+}
+
 // --- Left thumbstick (#leftHand in index.html): smooth, head-relative movement
 AFRAME.registerComponent("smooth-locomotion", {
   init: function () {
@@ -139,7 +148,7 @@ AFRAME.registerComponent("smooth-locomotion", {
   },
   tick: function (time, delta) {
     if (!this.el.sceneEl.is("vr-mode")) return; // VR only
-    if (window.Tour && window.Tour.active) return; // the guided tour moves you
+    if (movementLocked()) return; // the guided tour moves you / the end screen
     const dead = 0.15;
     if (Math.abs(this.stick.x) < dead && Math.abs(this.stick.y) < dead) return;
 
@@ -206,7 +215,7 @@ AFRAME.registerComponent("stick-turn", {
 
     this.onStick = (e) => {
       if (!this.el.sceneEl.is("vr-mode")) return; // VR only
-      if (window.Tour && window.Tour.active) return; // the guided tour turns you
+      if (movementLocked()) return; // the guided tour turns you / the end screen
       const x = e.detail.x;
       this.x = x;
       if (this.mode !== "snap") return;
@@ -275,7 +284,7 @@ AFRAME.registerComponent("stick-turn", {
     if (!this.el.sceneEl.is("vr-mode")) return;
     this.pollClick();
     if (this.mode !== "smooth") return;
-    if (window.Tour && window.Tour.active) return; // the guided tour turns you
+    if (movementLocked()) return; // the guided tour turns you / the end screen
     const dead = 0.2;
     const ax = Math.abs(this.x);
     if (ax < dead) return;

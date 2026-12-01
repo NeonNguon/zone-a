@@ -143,6 +143,10 @@
     <script src="js/comfort-vignette.js?v=20261201-0850"></script>
     <!-- The foyer's End terminal: shown once all three works are visited. -->
     <script src="js/end-terminal.js?v=20261201-0850"></script>
+    <!-- The end screen the End terminal opens: thanks and credits, a page
+         over the scene on a screen, a panel in the black in the headset.
+         See js/end-screen.js (text: ZoneTexts.end). -->
+    <script src="js/end-screen.js?v=20261201-0850"></script>
     <script src="js/tour.js?v=20261201-0850"></script>
     <script src="js/tour-actions.js?v=20261201-0850"></script>
     <script src="js/tour-ui.js?v=20261201-0850"></script>
@@ -2401,6 +2405,11 @@
           updateHelp();
         });
         scene.addEventListener("tourend", updateHelp);
+        // A beat later: js/end-screen.js opens on this same event, after us.
+        scene.addEventListener("exhibitionend", function () {
+          setTimeout(updateHelp, 0);
+        });
+        scene.addEventListener("endscreenhidden", updateHelp);
         backBtn.addEventListener("click", function () {
           backBtn.blur();
           close();
@@ -2424,7 +2433,8 @@
           // Also hidden for the whole of a guided tour: its own prompt is the
           // one thing to press.
           var touring = !!(window.Tour && window.Tour.active);
-          helpBtn.hidden = !started || open || focusOpen || touring;
+          var ending = !!(window.EndScreen && window.EndScreen.isOpen());
+          helpBtn.hidden = !started || open || focusOpen || touring || ending;
         }
         var mo = new MutationObserver(updateHelp);
         overlays.forEach(function (o) {

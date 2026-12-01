@@ -708,7 +708,14 @@
     stage.close(); // in case the owner did not
   }
 
+  // Close whatever view is open, through its owner's own close path (the
+  // end screen clears the way with it). No-op when none is.
+  function closeCurrent() {
+    if (current) closeFromOutside(current);
+  }
+
   window.FocusStage = {
+    closeCurrent: closeCurrent,
     config: config,
     ORDER: ORDER,
     CLICK_CLASS: CLICK_CLASS,

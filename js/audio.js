@@ -74,6 +74,23 @@ window.AudioKit = (function () {
       }
       return l;
     },
+
+    // The listener's MASTER level (everything that plays through it: the
+    // guides, the park and corridor ambience, the film's sound, footsteps),
+    // ramped linearly to `target` over `ms`. Returns the level it started
+    // from (to ramp back to later). No-op without a listener.
+    fadeMaster: function (target, ms) {
+      const l = this.getListener();
+      if (!l || !l.gain) return 1;
+      const g = l.gain.gain;
+      const ctx = l.context;
+      const now = ctx.currentTime;
+      const from = g.value;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(from, now);
+      g.linearRampToValueAtTime(target, now + Math.max(0.01, ms / 1000));
+      return from;
+    },
   };
 })();
 
