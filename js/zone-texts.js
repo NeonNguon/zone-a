@@ -75,7 +75,7 @@ window.ZoneTexts = {
         "Visual assets (skyscrapers, boats, avatars, graffiti): Midjourney",
         "Map data: OpenStreetMap contributors (ODbL)",
         "Saigon sounds: Vietnam Sound Library",
-        "Foley sounds and avatar voice-over: ElevenLabs",
+        "Foley sounds, map room soundscape and avatar voice-over: ElevenLabs",
       ],
       [
         "Thanks to my PhD supervisors",

@@ -115,7 +115,6 @@ AFRAME.registerComponent("map-board", {
     sphereRadius: { type: "number", default: 0.12 },
     hoverHeight: { type: "number", default: 1.0 },
     gapBehindWall: { type: "number", default: 1.0 },
-    texture: { type: "string", default: "assets/zone-b-map-saigon.jpg" },
     sidecar: { type: "string", default: "assets/zone-b-map-saigon.json" },
     manifest: { type: "string", default: "web4map-512/manifest.json" }, // titles
     yLift: { type: "number", default: 0.02 }, // plane above floor (anti z-fight)
@@ -230,10 +229,14 @@ AFRAME.registerComponent("map-board", {
     // had: row 0 is the NORTH half (local -z, away from the arrival edge),
     // column 0 the WEST half. Unlit like the rest of the exhibition, lifted
     // slightly off the floor against z-fighting (the contact cues' trick).
-    // Without a `tiles` entry in the sidecar: the old single texture.
-    const tiles = sc.tiles || { rows: 1, cols: 1 };
-    const tileUrl = (r, c) =>
-      sc.tiles ? tiles.pattern.replace("{row}", r).replace("{col}", c) : d.texture;
+    // The sidecar's `tiles` entry (written by the bake) is the only source;
+    // without it there is no map to draw.
+    const tiles = sc.tiles;
+    if (!tiles) {
+      console.warn("map-board: sidecar has no `tiles` entry; rebake with tools/bake-osm-map.js");
+      return;
+    }
+    const tileUrl = (r, c) => tiles.pattern.replace("{row}", r).replace("{col}", c);
     const tw = width / tiles.cols;
     const th = depth / tiles.rows;
     this.planeEls = [];

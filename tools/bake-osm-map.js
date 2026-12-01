@@ -1,6 +1,6 @@
 // ================================================================
 // bake-osm-map.js — the Zone B floor map, drawn from OpenStreetMap data in
-// the exhibition's own pale style (replaces the CARTO raster bake).
+// the exhibition's own pale style.
 //
 //   cd tools
 //   npm install                      # sharp, osmtogeojson, opentype.js (dev only)
